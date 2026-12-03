@@ -1,0 +1,9 @@
+/* Custom project styles layered on top of Bootstrap 5 */
+:root {
+    --turf-primary: #198754;
+    --turf-dark: #14532d;
+}
+
+body {
+    background-color: #f8f9fa;
+}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 40" width="180" height="40" fill="none">
+  <!-- Minimal Architectural Field Pitch Emblem -->
+  <rect x="2" y="4" width="32" height="32" rx="8" fill="#0F7B56"/>
+  <rect x="7" y="9" width="22" height="22" rx="3" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity="0.9"/>
+  <line x1="18" y1="9" x2="18" y2="31" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.75"/>
+  <circle cx="18" cy="20" r="4" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.9"/>
+  <!-- Typography: Apple-inspired refined geometric sans -->
+  <text x="44" y="26" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" letter-spacing="-0.03em" fill="#111827">Your<tspan fill="#0F7B56" font-weight="700">Turf</tspan></text>
+</svg>

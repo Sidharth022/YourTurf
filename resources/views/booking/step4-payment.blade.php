@@ -1,0 +1,125 @@
+@extends('layouts.frontend')
+
+@section('title', 'Payment - ' . $booking->booking_reference)
+
+@section('content')
+    <section class="py-4">
+        <div class="container">
+            @include('booking.partials.stepper', ['activeStep' => 4])
+
+            <div class="alert alert-light border d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                <div class="small">
+                    <i class="bi bi-shield-check text-success me-1"></i>
+                    Review charges for <strong>{{ $booking->booking_reference }}</strong> and select your preferred payment mode.
+                </div>
+                <div class="badge bg-warning bg-opacity-10 text-dark border px-3 py-2">
+                    Hold expires in <strong id="holdCountdown" data-expires-at="{{ $booking->hold_expires_at?->toIso8601String() }}" data-expired-url="{{ route('turfs.book', $turf) }}">10:00</strong>
+                </div>
+            </div>
+
+            <form method="POST" action="{{ route('customer.bookings.checkout.payment.complete', $booking) }}" id="bookingPaymentForm">
+                @csrf
+                <div class="row g-4">
+                    <div class="col-lg-8">
+                        <div class="card p-4 mb-4">
+                            <h5 class="fw-bold mb-3">Select Payment Option</h5>
+                            <div class="d-grid gap-3">
+                                @if ($turf->online_payment_enabled)
+                                    <label class="border rounded-3 p-3 cursor-pointer d-flex justify-content-between align-items-center bg-light bg-opacity-50">
+                                        <div class="form-check mb-0">
+                                            <input class="form-check-input payment-option-radio" type="radio" name="payment_option" value="online_full" checked>
+                                            <span class="form-check-label fw-semibold ms-1">Pay 100% Online Now</span>
+                                            <div class="small text-muted ms-1">Instant booking verification via UPI, Card, or NetBanking.</div>
+                                        </div>
+                                        <span class="fw-bold text-success">₹{{ number_format((float) $booking->total_amount, 0) }}</span>
+                                    </label>
+
+                                    @if ($hasAdvanceOption)
+                                        <label class="border rounded-3 p-3 cursor-pointer d-flex justify-content-between align-items-center">
+                                            <div class="form-check mb-0">
+                                                <input class="form-check-input payment-option-radio" type="radio" name="payment_option" value="online_advance">
+                                                <span class="form-check-label fw-semibold ms-1">Pay {{ $advancePct }}% Online Advance</span>
+                                                <div class="small text-muted ms-1">Pay ₹{{ number_format($advanceAmount, 0) }} now and clear remaining ₹{{ number_format((float) $booking->total_amount - $advanceAmount, 0) }} at turf.</div>
+                                            </div>
+                                            <span class="fw-bold text-primary">₹{{ number_format($advanceAmount, 0) }}</span>
+                                        </label>
+                                    @endif
+                                @endif
+
+                                @if ($turf->offline_payment_enabled)
+                                    <label class="border rounded-3 p-3 cursor-pointer d-flex justify-content-between align-items-center">
+                                        <div class="form-check mb-0">
+                                            <input class="form-check-input payment-option-radio" type="radio" name="payment_option" value="offline_turf" @checked(! $turf->online_payment_enabled)>
+                                            <span class="form-check-label fw-semibold ms-1">Pay at Turf Reception (Offline)</span>
+                                            <div class="small text-muted ms-1">Booking enters <strong>Pending</strong> status until paid at desk via Cash or QR.</div>
+                                        </div>
+                                        <span class="fw-bold">₹{{ number_format((float) $booking->total_amount, 0) }} due</span>
+                                    </label>
+                                @endif
+                            </div>
+
+                            <h6 class="fw-bold mt-4 mb-2">Payment Method</h6>
+                            <div class="row g-2 small" id="paymentMethodSelector">
+                                <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="razorpay_upi" checked> Razorpay UPI</label></div>
+                                <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="razorpay_card"> Debit / Credit Card</label></div>
+                                <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="razorpay_netbanking"> NetBanking</label></div>
+                                <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="offline_cash" @checked(! $turf->online_payment_enabled)> Cash at Venue</label></div>
+                                <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="offline_upi"> Reception UPI QR</label></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Final Order Breakdown -->
+                    <div class="col-lg-4">
+                        <div class="card p-4">
+                            <div class="small fw-semibold text-uppercase text-muted mb-2">Order Breakdown</div>
+                            <h6 class="fw-bold mb-1">{{ $turf->name }}</h6>
+                            <p class="small text-muted mb-3">{{ $booking->booking_date?->format('d M Y') }} &bull; {{ $booking->timeWindowLabel() }}</p>
+
+                            <div class="small d-grid gap-2 mb-3 pb-3 border-bottom">
+                                <div class="d-flex justify-content-between"><span class="text-muted">Slots ({{ $booking->durationLabel() }}):</span><strong>₹{{ number_format((float) $booking->slots_subtotal, 0) }}</strong></div>
+                                <div class="d-flex justify-content-between"><span class="text-muted">Add-ons ({{ $booking->addons->count() }}):</span><strong>₹{{ number_format((float) $booking->addons_total, 0) }}</strong></div>
+                                @if ((float) $booking->discount_amount > 0)
+                                    <div class="d-flex justify-content-between text-success"><span>Coupon ({{ $booking->coupon_code }}):</span><strong>-₹{{ number_format((float) $booking->discount_amount, 0) }}</strong></div>
+                                @endif
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-baseline mb-3">
+                                <span class="fw-bold">Grand Total</span>
+                                <span class="h4 fw-bold text-success mb-0">₹{{ number_format((float) $booking->total_amount, 0) }}</span>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100 py-2">
+                                Complete &amp; Verify Booking <i class="bi bi-check2-circle ms-1"></i>
+                            </button>
+                            <a href="{{ route('customer.bookings.checkout.details', $booking) }}" class="btn btn-link btn-sm text-muted w-100 mt-2">
+                                &larr; Back to Add-ons &amp; Details
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </section>
+@endsection
+
+@push('scripts')
+    <script src="{{ asset('assets/js/booking-flow.js') }}"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('.payment-option-radio').forEach((radio) => {
+                radio.addEventListener('change', () => {
+                    if (radio.value === 'offline_turf') {
+                        const cashRadio = document.querySelector('input[name="payment_method"][value="offline_cash"]');
+                        if (cashRadio) cashRadio.checked = true;
+                    } else {
+                        const upiRadio = document.querySelector('input[name="payment_method"][value="razorpay_upi"]');
+                        if (upiRadio && document.querySelector('input[name="payment_method"]:checked')?.value.startsWith('offline_')) {
+                            upiRadio.checked = true;
+                        }
+                    }
+                });
+            });
+        });
+    </script>
+@endpush

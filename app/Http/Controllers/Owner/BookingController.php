@@ -216,19 +216,11 @@ class BookingController extends Controller
 
             CommunicationLog::create([
                 'owner_id' => $locked->owner_id,
-<<<<<<< HEAD
-                'channel' => 'in_app',
-                'recipient' => $locked->customer_email ?: $locked->customer_phone,
-                'subject' => "Booking {$locked->booking_reference} marked " . ucfirst($validated['status']),
-                'body' => "Owner updated booking {$locked->booking_reference} for {$locked->turf->name} to {$validated['status']}.",
-                'status' => 'logged',
-=======
                 'channel' => 'email',
                 'recipient' => $locked->customer_email ?: $locked->customer_phone,
                 'template_name' => 'Booking Status Update',
                 'subject' => "Booking {$locked->booking_reference} marked " . ucfirst($validated['status']),
                 'status' => 'sent',
->>>>>>> b3fb39d (Changes)
                 'sent_at' => now(),
             ]);
 

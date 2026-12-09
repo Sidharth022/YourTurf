@@ -7,26 +7,17 @@ use App\Models\Plan;
 use App\Models\SubscriptionPayment;
 use App\Services\PaymentService;
 use App\Traits\HandlesOwnerContext;
-<<<<<<< HEAD
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-=======
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
->>>>>>> b3fb39d (Changes)
 use Illuminate\View\View;
 
 class SubscriptionController extends Controller
 {
     use HandlesOwnerContext;
 
-<<<<<<< HEAD
-    public function index(): View
-=======
     public function index(PaymentService $paymentService): View
->>>>>>> b3fb39d (Changes)
     {
         $owner = $this->owner();
         $activeSubscription = $owner->activeSubscription();
@@ -50,24 +41,15 @@ class SubscriptionController extends Controller
             'staff' => $owner->staffMembers()->count(),
         ];
 
-<<<<<<< HEAD
-=======
         $gateway = $paymentService->getGateway();
         $hasRazorpayCheckout = $paymentService->isLiveCheckoutConfigured($gateway);
 
->>>>>>> b3fb39d (Changes)
         return view('owner.subscription.index', compact(
             'owner',
             'activeSubscription',
             'currentPlan',
             'plans',
             'payments',
-<<<<<<< HEAD
-            'usage'
-        ));
-    }
-
-=======
             'usage',
             'gateway',
             'hasRazorpayCheckout'
@@ -167,7 +149,6 @@ class SubscriptionController extends Controller
         ]);
     }
 
->>>>>>> b3fb39d (Changes)
     public function checkout(Request $request, PaymentService $paymentService): RedirectResponse
     {
         $owner = $this->owner();
@@ -178,13 +159,10 @@ class SubscriptionController extends Controller
             'payment_method' => ['nullable', 'in:razorpay_upi,razorpay_card,razorpay_netbanking'],
         ]);
 
-<<<<<<< HEAD
-=======
         if ($paymentService->isLiveCheckoutConfigured()) {
             return back()->with('error', 'Please complete payment through the Razorpay Checkout popup.');
         }
 
->>>>>>> b3fb39d (Changes)
         $plan = Plan::where('is_active', true)->findOrFail($validated['plan_id']);
 
         $payment = $paymentService->switchOrUpgradeOwnerSubscription(

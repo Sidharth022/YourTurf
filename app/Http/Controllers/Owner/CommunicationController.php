@@ -12,11 +12,8 @@ use App\Models\OwnerCommunicationSetting;
 use App\Traits\HandlesOwnerContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-<<<<<<< HEAD
-=======
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
->>>>>>> b3fb39d (Changes)
 use Illuminate\View\View;
 
 class CommunicationController extends Controller
@@ -82,8 +79,6 @@ class CommunicationController extends Controller
             'recipient_email' => ['required', 'email'],
         ]);
 
-<<<<<<< HEAD
-=======
         $status = 'sent';
         $subject = 'Test Email from ' . $owner->business_name;
 
@@ -99,23 +94,11 @@ class CommunicationController extends Controller
             Log::warning('Owner test email failed', ['owner_id' => $owner->id, 'error' => $e->getMessage()]);
         }
 
->>>>>>> b3fb39d (Changes)
         CommunicationLog::create([
             'owner_id' => $owner->id,
             'channel' => 'email',
             'recipient' => $recipient,
             'template_name' => 'SMTP Test Notification',
-<<<<<<< HEAD
-            'subject' => 'Test Email from ' . $owner->business_name,
-            'status' => 'sent',
-            'sent_at' => now(),
-        ]);
-
-        activity_log('communications.test_email', "Sent test email to {$recipient}");
-
-        return redirect()->route('owner.communications.index')
-            ->with('success', "Test email logged & queued to {$recipient}.");
-=======
             'subject' => $subject,
             'status' => $status,
             'sent_at' => now(),
@@ -130,7 +113,6 @@ class CommunicationController extends Controller
 
         return redirect()->route('owner.communications.index')
             ->with('success', "Test email sent to {$recipient}.");
->>>>>>> b3fb39d (Changes)
     }
 
     public function updateTemplate(Request $request, CommunicationTemplate $template): RedirectResponse

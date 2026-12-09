@@ -6,10 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Owner;
 use App\Models\Plan;
 use App\Models\User;
-<<<<<<< HEAD
-=======
 use App\Services\OtpService;
->>>>>>> b3fb39d (Changes)
 use App\Services\PaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,10 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-<<<<<<< HEAD
-=======
 use Illuminate\Validation\Rule;
->>>>>>> b3fb39d (Changes)
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -30,11 +24,7 @@ class AuthController extends Controller
         return view('auth.login');
     }
 
-<<<<<<< HEAD
-    public function login(Request $request): RedirectResponse
-=======
     public function login(Request $request, OtpService $otpService): RedirectResponse
->>>>>>> b3fb39d (Changes)
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -60,8 +50,6 @@ class AuthController extends Controller
                 ->onlyInput('email');
         }
 
-<<<<<<< HEAD
-=======
         // Enforce email OTP verification before granting authenticated portal access
         if ($user->email_verified_at === null) {
             Auth::logout();
@@ -78,7 +66,6 @@ class AuthController extends Controller
                 ->with('info', "Please verify your email with the 6-digit OTP sent to {$user->email} before signing in.");
         }
 
->>>>>>> b3fb39d (Changes)
         activity_log('user.login', 'User logged into the platform', $user);
 
         if ($user->isOwner() && $user->owner?->status === 'pending') {
@@ -101,13 +88,6 @@ class AuthController extends Controller
         return view('auth.register', compact('plans'));
     }
 
-<<<<<<< HEAD
-    public function register(Request $request, PaymentService $paymentService): RedirectResponse
-    {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-=======
     public function register(Request $request, PaymentService $paymentService, OtpService $otpService): RedirectResponse
     {
         $inputEmail = trim((string) $request->input('email', ''));
@@ -123,7 +103,6 @@ class AuthController extends Controller
                 'max:255',
                 Rule::unique('users', 'email')->ignore($reusableUnverifiedUser?->id),
             ],
->>>>>>> b3fb39d (Changes)
             'phone' => ['nullable', 'string', 'max:20'],
             'account_type' => ['required', 'in:customer,owner'],
             'business_name' => ['required_if:account_type,owner', 'nullable', 'string', 'max:255'],
@@ -133,38 +112,6 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-<<<<<<< HEAD
-        $checkoutPayment = null;
-
-        $user = DB::transaction(function () use ($validated, $paymentService, &$checkoutPayment): User {
-            $user = User::create([
-                'name' => $validated['name'],
-                'email' => $validated['email'],
-                'phone' => $validated['phone'] ?? null,
-                'role' => $validated['account_type'],
-                'is_active' => true,
-                'password' => Hash::make($validated['password']),
-            ]);
-
-            if ($user->isOwner()) {
-                $baseSlug = Str::slug($validated['business_name']);
-                $slug = $baseSlug ?: 'turf-owner';
-                $counter = 1;
-                while (Owner::withTrashed()->where('slug', $slug)->exists()) {
-                    $slug = ($baseSlug ?: 'turf-owner') . '-' . $counter++;
-                }
-
-                // Owner registration is PAID (₹200 base or selected plan), so status starts as 'pending' until paid.
-                $owner = Owner::create([
-                    'user_id' => $user->id,
-                    'business_name' => $validated['business_name'],
-                    'slug' => $slug,
-                    'email' => $user->email,
-                    'phone' => $user->phone,
-                    'city' => $validated['city'] ?? null,
-                    'status' => 'pending',
-                ]);
-=======
         $user = DB::transaction(function () use ($validated, $paymentService, $reusableUnverifiedUser): User {
             if ($reusableUnverifiedUser) {
                 $user = $reusableUnverifiedUser;
@@ -215,17 +162,12 @@ class AuthController extends Controller
                         'city' => $validated['city'] ?? $owner->city,
                     ]);
                 }
->>>>>>> b3fb39d (Changes)
 
                 $plan = ! empty($validated['plan_id'])
                     ? Plan::find($validated['plan_id'])
                     : Plan::where('is_active', true)->orderBy('sort_order')->first();
 
                 if ($plan) {
-<<<<<<< HEAD
-                    $billingCycle = $validated['billing_cycle'] ?? 'monthly';
-                    $checkoutPayment = $paymentService->initiateOwnerRegistrationCheckout($owner, $plan, $billingCycle);
-=======
                     $hasPendingForPlan = $owner->subscriptionPayments()
                         ->where('status', 'pending')
                         ->where('plan_id', $plan->id)
@@ -235,7 +177,6 @@ class AuthController extends Controller
                         $billingCycle = $validated['billing_cycle'] ?? 'monthly';
                         $paymentService->initiateOwnerRegistrationCheckout($owner, $plan, $billingCycle);
                     }
->>>>>>> b3fb39d (Changes)
                 } else {
                     $owner->update(['status' => 'active']);
                 }
@@ -244,20 +185,6 @@ class AuthController extends Controller
             return $user;
         });
 
-<<<<<<< HEAD
-        Auth::login($user);
-        $request->session()->regenerate();
-
-        activity_log('user.register', 'New ' . $user->role . ' account registered', $user);
-
-        if ($user->isOwner() && $checkoutPayment) {
-            return redirect()->route('owner.registration.checkout')
-                ->with('success', 'Registered successfully! Complete ₹' . number_format((float) $checkoutPayment->total_amount, 0) . ' payment to unlock your Owner portal.');
-        }
-
-        return redirect()->intended(route($user->dashboardRoute()))
-            ->with('success', "Registered successfully! Welcome to YourTurf, {$user->name}.");
-=======
         $otpResult = $otpService->sendRegistrationOtp($user);
         $request->session()->put('pending_otp_user_id', $user->id);
 
@@ -270,7 +197,6 @@ class AuthController extends Controller
 
         return redirect()->route('otp.verify.show')
             ->with('success', "Almost there! Enter the 6-digit verification OTP sent to {$user->email}.");
->>>>>>> b3fb39d (Changes)
     }
 
     public function logout(Request $request): RedirectResponse

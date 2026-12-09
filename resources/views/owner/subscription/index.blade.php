@@ -84,7 +84,7 @@
                         @endforeach
                     </ul>
 
-                    <form method="POST" action="{{ route('owner.subscription.checkout') }}" class="mt-auto">
+                    <form method="POST" action="{{ route('owner.subscription.checkout') }}" class="mt-auto subscription-plan-form" data-plan-name="{{ $plan->name }}">
                         @csrf
                         <input type="hidden" name="plan_id" value="{{ $plan->id }}">
                         <input type="hidden" name="billing_cycle" value="monthly" class="billing-cycle-input">
@@ -172,4 +172,107 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+@if (! empty($hasRazorpayCheckout))
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const createOrderUrl = @json(route('owner.subscription.create-order'));
+    const verifyUrl = @json(route('owner.subscription.verify'));
+
+    document.querySelectorAll('.subscription-plan-form').forEach(function (form) {
+        form.addEventListener('submit', async function (e) {
+            if (typeof window.Razorpay === 'undefined') return;
+            e.preventDefault();
+
+            const btn = form.querySelector('button[type="submit"]');
+            const origText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Creating Order...';
+
+            const formData = new FormData(form);
+            try {
+                const orderRes = await fetch(createOrderUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({
+                        plan_id: formData.get('plan_id'),
+                        billing_cycle: formData.get('billing_cycle'),
+                    }),
+                });
+                const orderPayload = await orderRes.json();
+                if (!orderRes.ok || !orderPayload.ok) {
+                    throw new Error(orderPayload.message || 'Unable to start Razorpay checkout.');
+                }
+
+                const options = {
+                    key: orderPayload.key_id,
+                    amount: orderPayload.amount_paise,
+                    currency: orderPayload.currency || 'INR',
+                    name: orderPayload.name,
+                    description: orderPayload.description,
+                    order_id: orderPayload.order_id,
+                    prefill: orderPayload.prefill || {},
+                    theme: { color: '#0F7B56' },
+                    handler: async function (rzpResponse) {
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Verifying...';
+                        try {
+                            const verifyRes = await fetch(verifyUrl, {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-TOKEN': csrfToken,
+                                },
+                                body: JSON.stringify({
+                                    payment_id: orderPayload.payment_id,
+                                    razorpay_order_id: rzpResponse.razorpay_order_id || orderPayload.order_id,
+                                    razorpay_payment_id: rzpResponse.razorpay_payment_id,
+                                    razorpay_signature: rzpResponse.razorpay_signature,
+                                    payment_method: formData.get('payment_method'),
+                                }),
+                            });
+                            const verifyPayload = await verifyRes.json();
+                            if (!verifyRes.ok || !verifyPayload.ok) {
+                                throw new Error(verifyPayload.message || 'Payment verification failed.');
+                            }
+                            window.location.href = verifyPayload.redirect_url;
+                        } catch (err) {
+                            btn.disabled = false;
+                            btn.innerHTML = origText;
+                            if (typeof window.showToast === 'function') window.showToast(err.message, 'error');
+                        }
+                    },
+                    modal: {
+                        ondismiss: function () {
+                            btn.disabled = false;
+                            btn.innerHTML = origText;
+                            if (typeof window.showToast === 'function') window.showToast('Razorpay payment cancelled.', 'warning');
+                        },
+                    },
+                };
+
+                const rzp = new window.Razorpay(options);
+                rzp.on('payment.failed', function (resp) {
+                    btn.disabled = false;
+                    btn.innerHTML = origText;
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(resp?.error?.description || 'Payment failed.', 'error');
+                    }
+                });
+                rzp.open();
+            } catch (err) {
+                btn.disabled = false;
+                btn.innerHTML = origText;
+                if (typeof window.showToast === 'function') window.showToast(err.message, 'error');
+            }
+        });
+    });
+});
+</script>
+@endif
 @endpush

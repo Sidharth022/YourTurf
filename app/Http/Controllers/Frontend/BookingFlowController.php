@@ -8,6 +8,10 @@ use App\Models\Turf;
 use App\Models\TurfAddon;
 use App\Services\Booking\BookingService;
 use App\Services\Booking\SlotAvailabilityService;
+<<<<<<< HEAD
+=======
+use App\Services\PaymentService;
+>>>>>>> b3fb39d (Changes)
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -181,7 +185,11 @@ class BookingFlowController extends Controller
     /**
      * Step 4: Payment Breakdown & Method Selection.
      */
+<<<<<<< HEAD
     public function payment(Booking $booking): View|RedirectResponse
+=======
+    public function payment(Booking $booking, PaymentService $paymentService): View|RedirectResponse
+>>>>>>> b3fb39d (Changes)
     {
         $this->authorizeCustomerBooking($booking);
         $this->availability->releaseExpiredHolds($booking->turf_id);
@@ -205,15 +213,51 @@ class BookingFlowController extends Controller
             ? round((float) $booking->total_amount * ($advancePct / 100), 2)
             : (float) $booking->total_amount;
 
+<<<<<<< HEAD
+=======
+        $gateway = $paymentService->getGateway();
+        $hasRazorpayCheckout = $paymentService->isLiveCheckoutConfigured($gateway) && $turf->online_payment_enabled;
+
+>>>>>>> b3fb39d (Changes)
         return view('booking.step4-payment', compact(
             'booking',
             'turf',
             'advancePct',
             'hasAdvanceOption',
+<<<<<<< HEAD
             'advanceAmount'
         ));
     }
 
+=======
+            'advanceAmount',
+            'gateway',
+            'hasRazorpayCheckout'
+        ));
+    }
+
+    /**
+     * AJAX endpoint creating a Razorpay order for the held booking right before Checkout JS opens.
+     */
+    public function createRazorpayOrder(Request $request, Booking $booking): JsonResponse
+    {
+        $this->authorizeCustomerBooking($booking);
+
+        $validated = $request->validate([
+            'payment_option' => ['required', 'in:online_full,online_advance'],
+            'payment_method' => ['nullable', 'in:razorpay_upi,razorpay_card,razorpay_netbanking'],
+        ]);
+
+        $payload = $this->bookingService->prepareRazorpayBookingOrder(
+            $booking,
+            $validated['payment_option'],
+            $validated['payment_method'] ?? 'razorpay_upi'
+        );
+
+        return response()->json($payload);
+    }
+
+>>>>>>> b3fb39d (Changes)
     public function completePayment(Request $request, Booking $booking): RedirectResponse
     {
         $this->authorizeCustomerBooking($booking);
@@ -221,12 +265,25 @@ class BookingFlowController extends Controller
         $validated = $request->validate([
             'payment_option' => ['required', 'in:online_full,online_advance,offline_turf'],
             'payment_method' => ['required', 'in:razorpay_upi,razorpay_card,razorpay_netbanking,offline_cash,offline_upi'],
+<<<<<<< HEAD
+=======
+            'razorpay_order_id' => ['nullable', 'string', 'max:120'],
+            'razorpay_payment_id' => ['nullable', 'string', 'max:120'],
+            'razorpay_signature' => ['nullable', 'string', 'max:255'],
+>>>>>>> b3fb39d (Changes)
         ]);
 
         $confirmed = $this->bookingService->finalizeBookingPayment(
             $booking,
             $validated['payment_option'],
+<<<<<<< HEAD
             $validated['payment_method']
+=======
+            $validated['payment_method'],
+            $validated['razorpay_order_id'] ?? null,
+            $validated['razorpay_payment_id'] ?? null,
+            $validated['razorpay_signature'] ?? null
+>>>>>>> b3fb39d (Changes)
         );
 
         $msg = $confirmed->status === 'confirmed'

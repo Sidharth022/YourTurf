@@ -15,6 +15,10 @@ class SubscriptionPayment extends Model
         'transaction_id',
         'razorpay_order_id',
         'razorpay_payment_id',
+<<<<<<< HEAD
+=======
+        'razorpay_signature',
+>>>>>>> b3fb39d (Changes)
         'amount',
         'gst_amount',
         'total_amount',
@@ -24,6 +28,10 @@ class SubscriptionPayment extends Model
         'status',
         'paid_at',
         'meta',
+<<<<<<< HEAD
+=======
+        'failure_reason',
+>>>>>>> b3fb39d (Changes)
     ];
 
     protected function casts(): array

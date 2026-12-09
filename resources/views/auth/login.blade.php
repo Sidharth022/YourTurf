@@ -37,7 +37,7 @@
                 <input type="checkbox" class="form-check-input" id="remember" name="remember">
                 <label class="form-check-label small" for="remember">Remember me</label>
             </div>
-            <span class="small text-muted">Admin / Owner / Customer</span>
+            <a href="{{ route('password.request') }}" class="small text-success fw-semibold text-decoration-none">Forgot password?</a>
         </div>
 
         <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">

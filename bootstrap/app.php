@@ -21,6 +21,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'plan.feature' => EnsurePlanFeature::class,
         ]);
 
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/razorpay',
+        ]);
+
         $middleware->redirectUsersTo(function (Request $request): string {
             $user = $request->user();
 

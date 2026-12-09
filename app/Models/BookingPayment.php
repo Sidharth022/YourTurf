@@ -14,12 +14,23 @@ class BookingPayment extends Model
         'payment_reference',
         'gateway_order_id',
         'gateway_payment_id',
+<<<<<<< HEAD
         'amount',
         'method',
+=======
+        'gateway_signature',
+        'amount',
+        'method',
+        'gateway_method',
+>>>>>>> b3fb39d (Changes)
         'payment_kind',
         'status',
         'paid_at',
         'notes',
+<<<<<<< HEAD
+=======
+        'failure_reason',
+>>>>>>> b3fb39d (Changes)
     ];
 
     protected function casts(): array

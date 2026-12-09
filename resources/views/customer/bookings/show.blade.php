@@ -73,6 +73,13 @@
                     <div class="d-flex justify-content-between border-top pt-2 fs-6"><span class="fw-bold">Grand Total:</span><strong>₹{{ number_format((float) $booking->total_amount, 0) }}</strong></div>
                     <div class="d-flex justify-content-between text-success"><span>Amount Paid:</span><strong>₹{{ number_format((float) $booking->paid_amount, 0) }}</strong></div>
                     <div class="d-flex justify-content-between text-danger"><span>Balance Due at Turf:</span><strong>₹{{ number_format((float) $booking->balance_amount, 0) }}</strong></div>
+                    @php $paidGatewayTxn = $booking->payments->where('status', 'paid')->first(); @endphp
+                    @if ($paidGatewayTxn?->gateway_payment_id)
+                        <div class="border-top pt-2 mt-1">
+                            <span class="text-muted d-block">Razorpay Payment ID</span>
+                            <code>{{ $paidGatewayTxn->gateway_payment_id }}</code>
+                        </div>
+                    @endif
                 </div>
             </div>
 

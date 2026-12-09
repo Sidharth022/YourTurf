@@ -41,6 +41,12 @@
                 <div><strong>Plan:</strong> {{ $payment->plan?->name ?? 'SaaS Plan' }}</div>
                 <div><strong>Method:</strong> {{ strtoupper(str_replace('_', ' ', $payment->payment_method)) }}</div>
                 <div><strong>Transaction ID:</strong> <code>{{ $payment->transaction_id ?? $payment->razorpay_payment_id ?? '—' }}</code></div>
+                @if ($payment->razorpay_order_id)
+                    <div><strong>Razorpay Order:</strong> <code>{{ $payment->razorpay_order_id }}</code></div>
+                @endif
+                @if ($payment->razorpay_payment_id)
+                    <div><strong>Razorpay Payment:</strong> <code>{{ $payment->razorpay_payment_id }}</code></div>
+                @endif
             </div>
         </div>
 

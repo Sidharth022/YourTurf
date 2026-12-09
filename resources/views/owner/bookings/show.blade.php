@@ -83,6 +83,9 @@
                                     <div>
                                         <div class="fw-semibold">{{ $pay->payment_reference }}</div>
                                         <div class="text-muted">{{ ucwords(str_replace('_', ' ', $pay->method)) }} &bull; {{ $pay->paid_at?->format('d M, g:i A') }}</div>
+                                        @if ($pay->gateway_payment_id)
+                                            <div class="text-muted" style="font-size:0.74rem;">Razorpay: <code>{{ $pay->gateway_payment_id }}</code></div>
+                                        @endif
                                     </div>
                                     <span class="badge bg-success bg-opacity-10 text-success">₹{{ number_format((float) $pay->amount, 0) }}</span>
                                 </div>

@@ -3,6 +3,10 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+<<<<<<< HEAD
+=======
+use App\Notifications\ResetPasswordNotification;
+>>>>>>> b3fb39d (Changes)
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -35,6 +39,17 @@ class User extends Authenticatable
         ];
     }
 
+<<<<<<< HEAD
+=======
+    /**
+     * Send the branded password reset notification via Laravel SMTP.
+     */
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new ResetPasswordNotification($token));
+    }
+
+>>>>>>> b3fb39d (Changes)
     public function owner(): HasOne
     {
         return $this->hasOne(Owner::class);

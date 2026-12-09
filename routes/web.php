@@ -8,8 +8,11 @@ use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\SubscriptionController;
 use App\Http\Controllers\Admin\TransactionController;
+use App\Http\Controllers\Admin\TurfController as AdminTurfController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\OtpVerificationController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegistrationPaymentController;
 use App\Http\Controllers\Customer\BookingController as CustomerBookingController;
 use App\Http\Controllers\Customer\DashboardController as CustomerDashboardController;
@@ -37,7 +40,11 @@ use App\Http\Controllers\Owner\SubscriptionController as OwnerSubscriptionContro
 use App\Http\Controllers\Owner\TurfController as OwnerTurfController;
 use App\Http\Controllers\Owner\TurfWizardController as OwnerTurfWizardController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Webhook\RazorpayWebhookController;
 use Illuminate\Support\Facades\Route;
+
+// Payment Gateway Webhooks
+Route::post('/webhooks/razorpay', [RazorpayWebhookController::class, 'handle'])->name('webhooks.razorpay');
 
 // Public Website Routes
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -56,6 +63,17 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [AuthController::class, 'register'])->name('register.store');
+
+    // Registration Email OTP Verification
+    Route::get('/verify-otp', [OtpVerificationController::class, 'show'])->name('otp.verify.show');
+    Route::post('/verify-otp', [OtpVerificationController::class, 'verify'])->name('otp.verify.submit');
+    Route::post('/verify-otp/resend', [OtpVerificationController::class, 'resend'])->name('otp.verify.resend');
+
+    // Forgot & Reset Password
+    Route::get('/forgot-password', [PasswordResetController::class, 'showLinkRequestForm'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLinkEmail'])->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
 });
 
 Route::post('/logout', [AuthController::class, 'logout'])
@@ -78,11 +96,19 @@ Route::middleware('auth')->group(function () {
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
-    // Users & Roles Governance
+    // Users, Roles & Venue Governance
     Route::resource('users', UserController::class)->except(['create']);
     Route::patch('/users/{user}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle-status');
     Route::get('/roles-permissions', [RolePermissionController::class, 'index'])->name('roles.index');
     Route::put('/roles-permissions', [RolePermissionController::class, 'update'])->name('roles.update');
+
+    // Central Turf Oversight & Approvals
+    Route::get('/turfs', [AdminTurfController::class, 'index'])->name('turfs.index');
+    Route::get('/turfs/{turf}', [AdminTurfController::class, 'show'])->name('turfs.show');
+    Route::patch('/turfs/{turf}/approve', [AdminTurfController::class, 'approve'])->name('turfs.approve');
+    Route::patch('/turfs/{turf}/reject', [AdminTurfController::class, 'reject'])->name('turfs.reject');
+    Route::patch('/turfs/{turf}/toggle-status', [AdminTurfController::class, 'toggleStatus'])->name('turfs.toggle-status');
+    Route::delete('/turfs/{turf}', [AdminTurfController::class, 'destroy'])->name('turfs.destroy');
 
     // SaaS Plans & Pricing (₹200 Base / ₹300 Services / ₹600 Complete)
     Route::resource('plans', PlanController::class)->except(['show']);
@@ -113,6 +139,8 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner', 'owner
 
     // Subscription, Upgrades & Invoices
     Route::get('/subscription', [OwnerSubscriptionController::class, 'index'])->name('subscription.index');
+    Route::post('/subscription/create-order', [OwnerSubscriptionController::class, 'createOrder'])->name('subscription.create-order');
+    Route::post('/subscription/verify', [OwnerSubscriptionController::class, 'verify'])->name('subscription.verify');
     Route::post('/subscription/checkout', [OwnerSubscriptionController::class, 'checkout'])->name('subscription.checkout');
     Route::get('/subscription/receipt/{payment}', [OwnerSubscriptionController::class, 'receipt'])->name('subscription.receipt');
 
@@ -232,6 +260,7 @@ Route::prefix('customer')->name('customer.')->middleware(['auth', 'role:customer
     Route::get('/bookings/checkout/{booking}/details', [BookingFlowController::class, 'details'])->name('bookings.checkout.details');
     Route::post('/bookings/checkout/{booking}/details', [BookingFlowController::class, 'saveDetails'])->name('bookings.checkout.details.save');
     Route::get('/bookings/checkout/{booking}/payment', [BookingFlowController::class, 'payment'])->name('bookings.checkout.payment');
+    Route::post('/bookings/checkout/{booking}/razorpay-order', [BookingFlowController::class, 'createRazorpayOrder'])->name('bookings.checkout.razorpay-order');
     Route::post('/bookings/checkout/{booking}/payment', [BookingFlowController::class, 'completePayment'])->name('bookings.checkout.payment.complete');
     Route::get('/bookings/{booking}/confirmation', [BookingFlowController::class, 'confirmation'])->name('bookings.confirmation');
 

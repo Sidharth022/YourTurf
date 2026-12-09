@@ -413,6 +413,7 @@ class BookingService
     }
 
     /**
+<<<<<<< HEAD
      * Step 4 -> 5: Re-verify availability inside DB lock, capture payment (or mark offline pending), and confirm.
      *
      * @throws ValidationException
@@ -420,6 +421,116 @@ class BookingService
     public function finalizeBookingPayment(Booking $booking, string $paymentOption, string $method): Booking
     {
         return DB::transaction(function () use ($booking, $paymentOption, $method): Booking {
+=======
+     * Step 4A: Create a pending Razorpay order for online booking checkout (Full or Advance).
+     *
+     * @return array{ok: bool, order_id: string, key_id: string, amount_paise: int, currency: string, charge_amount: float, name: string, description: string, prefill: array<string, string>}
+     *
+     * @throws ValidationException
+     */
+    public function prepareRazorpayBookingOrder(Booking $booking, string $paymentOption, string $method = 'razorpay_upi'): array
+    {
+        return DB::transaction(function () use ($booking, $paymentOption, $method): array {
+            $booking = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
+            $turf = Turf::where('id', $booking->turf_id)->lockForUpdate()->firstOrFail();
+
+            if ($booking->status !== 'held' || $booking->isHoldExpired()) {
+                $this->availability->releaseExpiredHolds($turf->id);
+                throw ValidationException::withMessages([
+                    'payment' => 'Your temporary slot hold expired. Please select available slots again.',
+                ]);
+            }
+
+            if (! $turf->online_payment_enabled) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Online payment is disabled for this venue.',
+                ]);
+            }
+
+            $conflictExists = BookingSlot::query()
+                ->where('turf_id', $turf->id)
+                ->where('booking_id', '!=', $booking->id)
+                ->whereIn('status', ['held', 'booked'])
+                ->where('slot_start_at', '<', $booking->ends_at)
+                ->where('slot_end_at', '>', $booking->starts_at)
+                ->when($booking->ground_id, function ($q) use ($booking) {
+                    $q->where(function ($sub) use ($booking) {
+                        $sub->whereNull('ground_id')->orWhere('ground_id', $booking->ground_id);
+                    });
+                })
+                ->exists();
+
+            if ($conflictExists) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Slot availability changed while waiting. Please select fresh slots.',
+                ]);
+            }
+
+            $total = (float) $booking->total_amount;
+            $advancePct = (int) ($turf->advance_percent ?: 100);
+            $isAdvance = $paymentOption === 'online_advance' && $advancePct > 0 && $advancePct < 100;
+            $chargeAmount = $isAdvance ? round($total * ($advancePct / 100), 2) : $total;
+
+            $order = $this->paymentService->createOrder($chargeAmount, $booking->booking_reference, [
+                'booking_id' => $booking->id,
+                'booking_reference' => $booking->booking_reference,
+                'turf_id' => $turf->id,
+                'owner_id' => $turf->owner_id,
+                'payment_option' => $paymentOption,
+            ]);
+
+            // Mark previous abandoned pending online orders for this booking as failed before storing the new order
+            BookingPayment::where('booking_id', $booking->id)
+                ->where('status', 'pending')
+                ->whereNotNull('gateway_order_id')
+                ->update(['status' => 'failed', 'failure_reason' => 'Replaced by new checkout attempt']);
+
+            BookingPayment::create([
+                'booking_id' => $booking->id,
+                'owner_id' => $booking->owner_id,
+                'user_id' => $booking->user_id,
+                'payment_reference' => $this->nextPaymentReference(),
+                'gateway_order_id' => $order['order_id'],
+                'amount' => $chargeAmount,
+                'method' => in_array($method, ['razorpay_upi', 'razorpay_card', 'razorpay_netbanking'], true) ? $method : 'razorpay_upi',
+                'payment_kind' => $isAdvance ? 'advance' : 'full',
+                'status' => 'pending',
+                'notes' => $isAdvance ? "Pending {$advancePct}% Razorpay advance order" : 'Pending full Razorpay order',
+            ]);
+
+            return [
+                'ok' => true,
+                'order_id' => $order['order_id'],
+                'key_id' => $order['key_id'],
+                'amount_paise' => $order['amount_paise'],
+                'currency' => $order['currency'],
+                'charge_amount' => $chargeAmount,
+                'name' => $turf->name,
+                'description' => "Booking {$booking->booking_reference} ({$booking->durationLabel()})",
+                'prefill' => [
+                    'name' => $booking->customer_name,
+                    'email' => $booking->customer_email ?: '',
+                    'contact' => $booking->customer_phone ?: '',
+                ],
+            ];
+        });
+    }
+
+    /**
+     * Step 4 -> 5: Re-verify availability inside DB lock, verify Razorpay signature (or mark offline pending), and confirm.
+     *
+     * @throws ValidationException
+     */
+    public function finalizeBookingPayment(
+        Booking $booking,
+        string $paymentOption,
+        string $method,
+        ?string $razorpayOrderId = null,
+        ?string $razorpayPaymentId = null,
+        ?string $razorpaySignature = null
+    ): Booking {
+        return DB::transaction(function () use ($booking, $paymentOption, $method, $razorpayOrderId, $razorpayPaymentId, $razorpaySignature): Booking {
+>>>>>>> b3fb39d (Changes)
             $booking = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
             $turf = Turf::where('id', $booking->turf_id)->lockForUpdate()->firstOrFail();
 
@@ -488,6 +599,7 @@ class BookingService
                 $chargeAmount = $isAdvance ? round($total * ($advancePct / 100), 2) : $total;
                 $balance = max(0, round($total - $chargeAmount, 2));
 
+<<<<<<< HEAD
                 $order = $this->paymentService->createOrder($chargeAmount, $booking->booking_reference, [
                     'booking_id' => $booking->id,
                     'turf_id' => $turf->id,
@@ -507,6 +619,78 @@ class BookingService
                     'paid_at' => now(),
                     'notes' => $isAdvance ? "Online {$advancePct}% advance payment" : 'Full online payment verified',
                 ]);
+=======
+                if ($this->paymentService->isLiveCheckoutConfigured()) {
+                    if (empty($razorpayOrderId) || empty($razorpayPaymentId) || empty($razorpaySignature)) {
+                        throw ValidationException::withMessages([
+                            'payment' => 'Please complete the Razorpay Checkout popup to confirm your online payment.',
+                        ]);
+                    }
+
+                    $pendingPayment = BookingPayment::where('booking_id', $booking->id)
+                        ->where('gateway_order_id', $razorpayOrderId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $pendingPayment || abs((float) $pendingPayment->amount - $chargeAmount) >= 0.01) {
+                        throw ValidationException::withMessages([
+                            'payment' => 'Payment order mismatch detected. Please initiate checkout again.',
+                        ]);
+                    }
+
+                    if (! $this->paymentService->verifySignature($razorpayOrderId, $razorpayPaymentId, $razorpaySignature)) {
+                        $pendingPayment->update([
+                            'status' => 'failed',
+                            'failure_reason' => 'Razorpay signature verification failed',
+                        ]);
+
+                        throw ValidationException::withMessages([
+                            'payment' => 'Razorpay payment signature verification failed. Please retry.',
+                        ]);
+                    }
+
+                    $rzpData = $this->paymentService->ensurePaymentCaptured(
+                        $razorpayPaymentId,
+                        (int) round($chargeAmount * 100)
+                    );
+                    $resolvedMethod = $this->paymentService->mapRazorpayMethod(
+                        $rzpData['method'] ?? null,
+                        in_array($method, ['razorpay_upi', 'razorpay_card', 'razorpay_netbanking'], true) ? $method : 'razorpay_upi'
+                    );
+
+                    $pendingPayment->update([
+                        'gateway_payment_id' => $razorpayPaymentId,
+                        'gateway_signature' => $razorpaySignature,
+                        'method' => $resolvedMethod,
+                        'gateway_method' => $rzpData['method'] ?? null,
+                        'status' => 'paid',
+                        'paid_at' => now(),
+                        'failure_reason' => null,
+                        'notes' => $isAdvance ? "Online {$advancePct}% advance verified via Razorpay" : 'Full online payment verified via Razorpay',
+                    ]);
+                } else {
+                    $order = $this->paymentService->createOrder($chargeAmount, $booking->booking_reference, [
+                        'booking_id' => $booking->id,
+                        'turf_id' => $turf->id,
+                    ]);
+
+                    BookingPayment::create([
+                        'booking_id' => $booking->id,
+                        'owner_id' => $booking->owner_id,
+                        'user_id' => $booking->user_id,
+                        'payment_reference' => $this->nextPaymentReference(),
+                        'gateway_order_id' => $order['order_id'],
+                        'gateway_payment_id' => $razorpayPaymentId ?: ('pay_' . Str::upper(Str::random(12))),
+                        'gateway_signature' => $razorpaySignature,
+                        'amount' => $chargeAmount,
+                        'method' => $method,
+                        'payment_kind' => $isAdvance ? 'advance' : 'full',
+                        'status' => 'paid',
+                        'paid_at' => now(),
+                        'notes' => $isAdvance ? "Online {$advancePct}% advance payment" : 'Full online payment verified',
+                    ]);
+                }
+>>>>>>> b3fb39d (Changes)
 
                 $booking->update([
                     'payment_option' => $isAdvance ? 'online_advance' : 'online_full',
@@ -542,6 +726,61 @@ class BookingService
     }
 
     /**
+<<<<<<< HEAD
+=======
+     * Idempotent webhook reconciliation when Razorpay captures payment asynchronously.
+     */
+    public function confirmPaidGatewayOrderFromWebhook(
+        BookingPayment $bookingPayment,
+        ?string $gatewayPaymentId = null,
+        ?string $rzpMethod = null
+    ): ?Booking {
+        return DB::transaction(function () use ($bookingPayment, $gatewayPaymentId, $rzpMethod): ?Booking {
+            $lockedPay = BookingPayment::where('id', $bookingPayment->id)->lockForUpdate()->first();
+            if (! $lockedPay || $lockedPay->status === 'paid') {
+                return $lockedPay?->booking;
+            }
+
+            $booking = Booking::where('id', $lockedPay->booking_id)->lockForUpdate()->first();
+            if (! $booking || in_array($booking->status, ['cancelled', 'expired'], true)) {
+                return null;
+            }
+
+            $turf = $booking->turf;
+            $chargeAmount = (float) $lockedPay->amount;
+            $balance = max(0, round((float) $booking->total_amount - $chargeAmount, 2));
+            $isAdvance = $lockedPay->payment_kind === 'advance' && $balance > 0;
+
+            $lockedPay->update([
+                'gateway_payment_id' => $gatewayPaymentId ?: $lockedPay->gateway_payment_id,
+                'method' => $this->paymentService->mapRazorpayMethod($rzpMethod, $lockedPay->method),
+                'gateway_method' => $rzpMethod,
+                'status' => 'paid',
+                'paid_at' => now(),
+                'failure_reason' => null,
+                'notes' => 'Verified via Razorpay Webhook',
+            ]);
+
+            $booking->update([
+                'payment_option' => $isAdvance ? 'online_advance' : 'online_full',
+                'payment_status' => $balance > 0 ? 'partially_paid' : 'paid',
+                'paid_amount' => $chargeAmount,
+                'balance_amount' => $balance,
+                'status' => ($turf && $turf->auto_confirm) ? 'confirmed' : 'pending',
+                'confirmed_at' => ($turf && $turf->auto_confirm) ? ($booking->confirmed_at ?: now()) : $booking->confirmed_at,
+                'hold_expires_at' => null,
+            ]);
+
+            $booking->slots()->update(['status' => 'booked']);
+
+            activity_log('booking.webhook_paid', "Razorpay webhook verified payment on {$booking->booking_reference}", $booking, $booking->owner_id);
+
+            return $booking->fresh(['slots', 'payments']);
+        });
+    }
+
+    /**
+>>>>>>> b3fb39d (Changes)
      * Record an additional offline balance payment from Owner Booking Detail.
      */
     public function recordOfflineBalancePayment(Booking $booking, float $amount, string $method, ?string $notes = null): Booking

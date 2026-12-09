@@ -46,14 +46,19 @@ class SettingSeeder extends Seeder
             );
         }
 
-        PaymentGatewaySetting::firstOrCreate(
+        $keyId = config('services.razorpay.key_id') ?: 'rzp_test_demo_saimantech';
+        $keySecret = config('services.razorpay.key_secret') ?: 'demo_secret_key_replace_in_admin';
+        $webhookSecret = config('services.razorpay.webhook_secret') ?: 'whsec_demo_replace_in_admin';
+        $mode = config('services.razorpay.mode') ?: 'test';
+
+        PaymentGatewaySetting::updateOrCreate(
             ['provider' => 'razorpay'],
             [
                 'display_name' => 'Razorpay',
-                'key_id' => 'rzp_test_demo_saimantech',
-                'key_secret' => 'demo_secret_key_replace_in_admin',
-                'webhook_secret' => 'whsec_demo_replace_in_admin',
-                'mode' => 'test',
+                'key_id' => $keyId,
+                'key_secret' => $keySecret,
+                'webhook_secret' => $webhookSecret,
+                'mode' => in_array($mode, ['test', 'live'], true) ? $mode : 'test',
                 'is_active' => true,
             ]
         );

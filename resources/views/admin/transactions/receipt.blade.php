@@ -38,6 +38,10 @@
                 <div class="fw-bold">{{ ($payment->paid_at ?? $payment->created_at)?->format('d M Y, H:i') }}</div>
                 <div class="text-muted mt-1">Transaction ID</div>
                 <div><code>{{ $payment->transaction_id ?: $payment->razorpay_order_id }}</code></div>
+                @if ($payment->razorpay_payment_id)
+                    <div class="text-muted mt-1">Razorpay Payment ID</div>
+                    <div><code>{{ $payment->razorpay_payment_id }}</code></div>
+                @endif
             </div>
         </div>
 

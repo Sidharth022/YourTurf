@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StorePlanRequest;
+use App\Http\Requests\Admin\UpdatePlanRequest;
+use App\Models\Plan;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+class PlanController extends Controller
+{
+    public function index(): View
+    {
+        $plans = Plan::withCount(['subscriptions' => fn ($q) => $q->whereIn('status', ['active', 'trialing'])])
+            ->orderBy('sort_order')
+            ->orderBy('monthly_price')
+            ->get();
+
+        $modulePricing = [
+            'customer_fee' => (float) setting('customer_registration_fee', 0),
+            'owner_base' => (float) setting('owner_registration_fee', 200),
+            'services_addon' => (float) setting('services_module_price', 100),
+            'analytics_leads_addon' => (float) setting('analytics_leads_module_price', 300),
+        ];
+
+        return view('admin.plans.index', compact('plans', 'modulePricing'));
+    }
+
+    public function create(): View
+    {
+        return view('admin.plans.create');
+    }
+
+    public function store(StorePlanRequest $request): RedirectResponse
+    {
+        $data = $this->extractPlanAttributes($request, $request->validated());
+        $data['slug'] = ! empty($data['slug']) ? Str::slug($data['slug']) : Str::slug($data['name']);
+        $data['sort_order'] = (Plan::max('sort_order') ?? 0) + 1;
+
+        $plan = Plan::create($data);
+
+        activity_log('admin.plan.created', "Created SaaS plan {$plan->name} (₹{$plan->monthly_price}/mo)", $plan);
+
+        return redirect()->route('admin.plans.index')
+            ->with('success', "Plan \"{$plan->name}\" created successfully.");
+    }
+
+    public function edit(Plan $plan): View
+    {
+        return view('admin.plans.edit', compact('plan'));
+    }
+
+    public function update(UpdatePlanRequest $request, Plan $plan): RedirectResponse
+    {
+        $data = $this->extractPlanAttributes($request, $request->validated());
+        $data['slug'] = Str::slug($data['slug']);
+
+        $plan->update($data);
+
+        activity_log('admin.plan.updated', "Updated SaaS plan {$plan->name} (₹{$plan->monthly_price}/mo)", $plan);
+
+        return redirect()->route('admin.plans.index')
+            ->with('success', "Plan \"{$plan->name}\" updated successfully.");
+    }
+
+    public function toggleActive(Plan $plan): RedirectResponse
+    {
+        $plan->update(['is_active' => ! $plan->is_active]);
+
+        $status = $plan->is_active ? 'enabled' : 'disabled';
+        activity_log('admin.plan.toggled', "Plan {$plan->name} {$status}", $plan);
+
+        return back()->with('success', "Plan \"{$plan->name}\" has been {$status}.");
+    }
+
+    public function destroy(Plan $plan): RedirectResponse
+    {
+        if ($plan->subscriptions()->whereIn('status', ['active', 'trialing'])->exists()) {
+            return back()->with('error', 'Cannot archive a plan that currently has active owner subscriptions.');
+        }
+
+        $name = $plan->name;
+        $plan->delete();
+
+        activity_log('admin.plan.deleted', "Archived SaaS plan {$name}", $plan);
+
+        return redirect()->route('admin.plans.index')
+            ->with('success', "Plan \"{$name}\" archived.");
+    }
+
+    /**
+     * Map validated fields + boolean feature toggles + newline highlights cleanly.
+     */
+    private function extractPlanAttributes(Request $request, array $validated): array
+    {
+        $highlights = collect(preg_split('/\r\n|\r|\n/', (string) ($validated['highlights_text'] ?? '')))
+            ->map(fn ($line) => trim($line))
+            ->filter()
+            ->values()
+            ->all();
+
+        return [
+            'name' => $validated['name'],
+            'slug' => $validated['slug'] ?? '',
+            'tagline' => $validated['tagline'] ?? null,
+            'description' => $validated['description'] ?? null,
+            'base_registration_price' => $validated['base_registration_price'],
+            'services_addon_price' => $validated['services_addon_price'],
+            'analytics_leads_addon_price' => $validated['analytics_leads_addon_price'],
+            'monthly_price' => $validated['monthly_price'],
+            'yearly_price' => $validated['yearly_price'],
+            'trial_days' => $validated['trial_days'],
+            'max_turfs' => $validated['max_turfs'],
+            'max_grounds' => $validated['max_grounds'],
+            'max_staff' => $validated['max_staff'],
+            'max_services' => $validated['max_services'],
+            'services_enabled' => $request->boolean('services_enabled'),
+            'analytics_enabled' => $request->boolean('analytics_enabled'),
+            'leads_enabled' => $request->boolean('leads_enabled'),
+            'custom_forms_enabled' => $request->boolean('custom_forms_enabled'),
+            'coupons_enabled' => $request->boolean('coupons_enabled'),
+            'whatsapp_enabled' => $request->boolean('whatsapp_enabled'),
+            'advanced_reports_enabled' => $request->boolean('advanced_reports_enabled'),
+            'highlights' => $highlights,
+            'is_popular' => $request->boolean('is_popular'),
+            'is_active' => $request->boolean('is_active', true),
+        ];
+    }
+}

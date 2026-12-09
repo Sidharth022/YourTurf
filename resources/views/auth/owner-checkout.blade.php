@@ -6,7 +6,7 @@
 
 @section('content')
     <div class="mb-3">
-        <span class="badge bg-warning text-dark mb-1">Step 2 of 2 • Paid Owner Activation</span>
+        <span class="badge bg-warning text-dark mb-1">Step 2 of 2 &bull; Paid Owner Activation</span>
         <h3 class="fw-bold mb-1">Complete Registration Payment</h3>
         <p class="text-muted small mb-0">
             Business: <strong>{{ $owner->business_name }}</strong> &bull; Invoice: <strong>{{ $pendingPayment?->invoice_number }}</strong>
@@ -65,14 +65,20 @@
                 <span>Total Payable</span>
                 <span>₹{{ number_format((float) $pendingPayment->total_amount, 2) }}</span>
             </div>
-            <div class="text-muted mt-1" style="font-size: 0.72rem;">
-                Order Ref: <code>{{ $pendingPayment->razorpay_order_id }}</code> &bull; Gateway: {{ $gateway->display_name }} ({{ strtoupper($gateway->mode) }})
+            <div class="text-muted mt-1 d-flex justify-content-between align-items-center flex-wrap gap-1" style="font-size: 0.72rem;">
+                <span>Order Ref: <code>{{ $pendingPayment->razorpay_order_id }}</code></span>
+                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                    <i class="bi bi-shield-lock-fill me-1"></i>{{ $gateway->display_name }} ({{ strtoupper($gateway->mode) }})
+                </span>
             </div>
         </div>
 
-        <form action="{{ route('owner.registration.pay') }}" method="POST">
+        <form action="{{ route('owner.registration.pay') }}" method="POST" id="ownerRegistrationPayForm">
             @csrf
             <input type="hidden" name="payment_id" value="{{ $pendingPayment->id }}">
+            <input type="hidden" name="razorpay_order_id" id="regRzpOrderId" value="{{ $pendingPayment->razorpay_order_id }}">
+            <input type="hidden" name="razorpay_payment_id" id="regRzpPaymentId">
+            <input type="hidden" name="razorpay_signature" id="regRzpSignature">
 
             <label class="form-label small fw-bold">Select Payment Method</label>
             <div class="list-group mb-3 small">
@@ -90,7 +96,7 @@
                 </label>
             </div>
 
-            <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+            <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold" id="ownerPaySubmitBtn">
                 <i class="bi bi-lock-fill me-1"></i> Pay ₹{{ number_format((float) $pendingPayment->total_amount, 0) }} &amp; Activate Owner Portal
             </button>
         </form>
@@ -103,3 +109,82 @@
         </form>
     </div>
 @endsection
+
+@if (! empty($pendingPayment) && ! empty($hasRazorpayCheckout))
+    @push('scripts')
+        <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const form = document.getElementById('ownerRegistrationPayForm');
+                const btn = document.getElementById('ownerPaySubmitBtn');
+                const paymentIdInput = document.getElementById('regRzpPaymentId');
+                const signatureInput = document.getElementById('regRzpSignature');
+                const orderIdInput = document.getElementById('regRzpOrderId');
+                if (!form || !btn) return;
+
+                const originalBtnHtml = btn.innerHTML;
+
+                form.addEventListener('submit', function (e) {
+                    if (paymentIdInput.value && signatureInput.value) {
+                        return;
+                    }
+                    if (typeof window.Razorpay === 'undefined') {
+                        return;
+                    }
+
+                    e.preventDefault();
+                    btn.disabled = true;
+                    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Opening Razorpay Checkout...';
+
+                    const options = {
+                        key: @json($gateway->key_id),
+                        amount: {{ (int) round((float) $pendingPayment->total_amount * 100) }},
+                        currency: 'INR',
+                        name: @json(setting('site_name', 'YourTurf')),
+                        description: @json(($pendingPayment->plan?->name ?? 'Owner Plan') . ' Activation (' . $pendingPayment->invoice_number . ')'),
+                        order_id: @json($pendingPayment->razorpay_order_id),
+                        prefill: {
+                            name: @json(auth()->user()?->name ?? $owner->business_name),
+                            email: @json(auth()->user()?->email ?? $owner->email),
+                            contact: @json(auth()->user()?->phone ?? $owner->phone ?? ''),
+                        },
+                        notes: {
+                            invoice_number: @json($pendingPayment->invoice_number),
+                            owner_id: '{{ $owner->id }}',
+                        },
+                        theme: {
+                            color: '#0F7B56',
+                        },
+                        handler: function (response) {
+                            orderIdInput.value = response.razorpay_order_id || orderIdInput.value;
+                            paymentIdInput.value = response.razorpay_payment_id;
+                            signatureInput.value = response.razorpay_signature;
+                            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Verifying Payment...';
+                            form.submit();
+                        },
+                        modal: {
+                            ondismiss: function () {
+                                btn.disabled = false;
+                                btn.innerHTML = originalBtnHtml;
+                                if (typeof window.showToast === 'function') {
+                                    window.showToast('Razorpay payment cancelled. Click Pay to retry.', 'warning');
+                                }
+                            },
+                        },
+                    };
+
+                    const rzp = new window.Razorpay(options);
+                    rzp.on('payment.failed', function (resp) {
+                        btn.disabled = false;
+                        btn.innerHTML = originalBtnHtml;
+                        const reason = resp?.error?.description || 'Payment failed. Please retry.';
+                        if (typeof window.showToast === 'function') {
+                            window.showToast(reason, 'error');
+                        }
+                    });
+                    rzp.open();
+                });
+            });
+        </script>
+    @endpush
+@endif

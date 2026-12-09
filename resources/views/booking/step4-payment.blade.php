@@ -11,6 +11,11 @@
                 <div class="small">
                     <i class="bi bi-shield-check text-success me-1"></i>
                     Review charges for <strong>{{ $booking->booking_reference }}</strong> and select your preferred payment mode.
+                    @if (! empty($hasRazorpayCheckout))
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 ms-2">
+                            <i class="bi bi-lock-fill me-1"></i>{{ $gateway->display_name }} ({{ strtoupper($gateway->mode) }})
+                        </span>
+                    @endif
                 </div>
                 <div class="badge bg-warning bg-opacity-10 text-dark border px-3 py-2">
                     Hold expires in <strong id="holdCountdown" data-expires-at="{{ $booking->hold_expires_at?->toIso8601String() }}" data-expired-url="{{ route('turfs.book', $turf) }}">10:00</strong>
@@ -19,6 +24,10 @@
 
             <form method="POST" action="{{ route('customer.bookings.checkout.payment.complete', $booking) }}" id="bookingPaymentForm">
                 @csrf
+                <input type="hidden" name="razorpay_order_id" id="bookingRzpOrderId">
+                <input type="hidden" name="razorpay_payment_id" id="bookingRzpPaymentId">
+                <input type="hidden" name="razorpay_signature" id="bookingRzpSignature">
+
                 <div class="row g-4">
                     <div class="col-lg-8">
                         <div class="card p-4 mb-4">
@@ -29,7 +38,7 @@
                                         <div class="form-check mb-0">
                                             <input class="form-check-input payment-option-radio" type="radio" name="payment_option" value="online_full" checked>
                                             <span class="form-check-label fw-semibold ms-1">Pay 100% Online Now</span>
-                                            <div class="small text-muted ms-1">Instant booking verification via UPI, Card, or NetBanking.</div>
+                                            <div class="small text-muted ms-1">Instant booking verification via Razorpay UPI, Card, or NetBanking.</div>
                                         </div>
                                         <span class="fw-bold text-success">₹{{ number_format((float) $booking->total_amount, 0) }}</span>
                                     </label>
@@ -89,7 +98,7 @@
                                 <span class="h4 fw-bold text-success mb-0">₹{{ number_format((float) $booking->total_amount, 0) }}</span>
                             </div>
 
-                            <button type="submit" class="btn btn-primary w-100 py-2">
+                            <button type="submit" class="btn btn-primary w-100 py-2" id="bookingPaySubmitBtn">
                                 Complete &amp; Verify Booking <i class="bi bi-check2-circle ms-1"></i>
                             </button>
                             <a href="{{ route('customer.bookings.checkout.details', $booking) }}" class="btn btn-link btn-sm text-muted w-100 mt-2">
@@ -105,6 +114,9 @@
 
 @push('scripts')
     <script src="{{ asset('assets/js/booking-flow.js') }}"></script>
+    @if (! empty($hasRazorpayCheckout))
+        <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    @endif
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             document.querySelectorAll('.payment-option-radio').forEach((radio) => {
@@ -120,6 +132,102 @@
                     }
                 });
             });
+
+            @if (! empty($hasRazorpayCheckout))
+            const form = document.getElementById('bookingPaymentForm');
+            const submitBtn = document.getElementById('bookingPaySubmitBtn');
+            const orderIdInput = document.getElementById('bookingRzpOrderId');
+            const paymentIdInput = document.getElementById('bookingRzpPaymentId');
+            const signatureInput = document.getElementById('bookingRzpSignature');
+            const createOrderUrl = @json(route('customer.bookings.checkout.razorpay-order', $booking));
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+            if (form && submitBtn) {
+                const origBtnHtml = submitBtn.innerHTML;
+
+                form.addEventListener('submit', async function (e) {
+                    const selectedOption = document.querySelector('input[name="payment_option"]:checked')?.value || 'online_full';
+                    const selectedMethod = document.querySelector('input[name="payment_method"]:checked')?.value || 'razorpay_upi';
+
+                    if (selectedOption === 'offline_turf' || selectedMethod.startsWith('offline_')) {
+                        return;
+                    }
+                    if (paymentIdInput.value && signatureInput.value) {
+                        return;
+                    }
+                    if (typeof window.Razorpay === 'undefined') {
+                        return;
+                    }
+
+                    e.preventDefault();
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Opening Razorpay...';
+
+                    try {
+                        const res = await fetch(createOrderUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': csrfToken,
+                            },
+                            body: JSON.stringify({
+                                payment_option: selectedOption,
+                                payment_method: selectedMethod,
+                            }),
+                        });
+
+                        const data = await res.json();
+                        if (!res.ok || !data.ok) {
+                            throw new Error(data.message || Object.values(data.errors || {})[0]?.[0] || 'Unable to start Razorpay checkout.');
+                        }
+
+                        const options = {
+                            key: data.key_id,
+                            amount: data.amount_paise,
+                            currency: data.currency || 'INR',
+                            name: data.name,
+                            description: data.description,
+                            order_id: data.order_id,
+                            prefill: data.prefill || {},
+                            theme: { color: '#0F7B56' },
+                            handler: function (response) {
+                                orderIdInput.value = response.razorpay_order_id || data.order_id;
+                                paymentIdInput.value = response.razorpay_payment_id;
+                                signatureInput.value = response.razorpay_signature;
+                                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Verifying Booking...';
+                                form.submit();
+                            },
+                            modal: {
+                                ondismiss: function () {
+                                    submitBtn.disabled = false;
+                                    submitBtn.innerHTML = origBtnHtml;
+                                    if (typeof window.showToast === 'function') {
+                                        window.showToast('Razorpay payment cancelled. Your slot hold is still active.', 'warning');
+                                    }
+                                },
+                            },
+                        };
+
+                        const rzp = new window.Razorpay(options);
+                        rzp.on('payment.failed', function (resp) {
+                            submitBtn.disabled = false;
+                            submitBtn.innerHTML = origBtnHtml;
+                            if (typeof window.showToast === 'function') {
+                                window.showToast(resp?.error?.description || 'Payment failed. Please retry.', 'error');
+                            }
+                        });
+                        rzp.open();
+                    } catch (err) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = origBtnHtml;
+                        if (typeof window.showToast === 'function') {
+                            window.showToast(err.message, 'error');
+                        }
+                    }
+                });
+            }
+            @endif
         });
     </script>
 @endpush

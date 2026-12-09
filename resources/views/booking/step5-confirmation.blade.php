@@ -43,6 +43,10 @@
                     <div class="col-md-4">
                         <div class="text-muted">Payment Status</div>
                         <span class="badge bg-light text-dark border">{{ ucwords(str_replace('_', ' ', $booking->payment_status)) }} (Paid ₹{{ number_format((float) $booking->paid_amount, 0) }})</span>
+                        @php $confirmedPay = $booking->payments->where('status', 'paid')->first(); @endphp
+                        @if ($confirmedPay?->gateway_payment_id)
+                            <div class="text-muted mt-1" style="font-size:0.75rem;">Razorpay ID: <code>{{ $confirmedPay->gateway_payment_id }}</code></div>
+                        @endif
                     </div>
                 </div>
 

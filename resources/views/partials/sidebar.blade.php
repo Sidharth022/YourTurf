@@ -23,6 +23,9 @@
         <a class="nav-link {{ request()->routeIs('admin.roles.*') ? 'active' : '' }}" href="{{ route('admin.roles.index') }}">
             <i class="bi bi-shield-lock"></i> Roles &amp; Permissions
         </a>
+        <a class="nav-link {{ request()->routeIs('admin.turfs.*') ? 'active' : '' }}" href="{{ route('admin.turfs.index') }}">
+            <i class="bi bi-building-check"></i> Turfs &amp; Approvals
+        </a>
     </nav>
 
     <div class="sidebar-header">Pricing &amp; SaaS Billing</div>

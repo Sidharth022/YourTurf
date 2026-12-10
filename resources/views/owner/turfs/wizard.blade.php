@@ -37,6 +37,7 @@
         <form id="turfWizardForm"
               method="POST"
               action="{{ route('owner.turfs.wizard.save', $turf->exists ? $turf : null) }}"
+              enctype="multipart/form-data"
               data-initial-step="{{ old('wizard_step', $turf->wizard_step ?? 1) }}">
             @csrf
             <input type="hidden" name="wizard_step" id="wizardStepInput" value="{{ old('wizard_step', $turf->wizard_step ?? 1) }}">
@@ -46,7 +47,7 @@
             <!-- STEP 1: Business Profile -->
             <div class="wizard-panel active">
                 <h5 class="mb-3"><i class="bi bi-building text-success me-2"></i>Step 1: Business Information</h5>
-                <div class="row g-3 small">
+                <div class="row g-3 small" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Business Name *</label>
                         <input type="text" name="business_name" class="form-control" value="{{ old('business_name', $owner->business_name) }}" data-step-required required>
@@ -59,14 +60,18 @@
                         <label class="form-label fw-semibold">Phone</label>
                         <input type="text" name="business_phone" class="form-control" value="{{ old('business_phone', $owner->phone) }}">
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">City</label>
-                        <input type="text" name="business_city" class="form-control" value="{{ old('business_city', $owner->city) }}">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">State</label>
-                        <input type="text" name="business_state" class="form-control" value="{{ old('business_state', $owner->state) }}">
-                    </div>
+                    @include('partials.location-fields', [
+                        'withGroupWrapper' => false,
+                        'stateName' => 'business_state',
+                        'cityName' => 'business_city',
+                        'stateId' => 'wizard_business_state',
+                        'cityId' => 'wizard_business_city',
+                        'stateValue' => old('business_state', $owner->state),
+                        'cityValue' => old('business_city', $owner->city),
+                        'labelClass' => 'form-label fw-semibold',
+                        'stateColClass' => 'col-md-4',
+                        'cityColClass' => 'col-md-4',
+                    ])
                     <div class="col-12">
                         <label class="form-label fw-semibold">Registered Business Address</label>
                         <textarea name="business_address" class="form-control" rows="2">{{ old('business_address', $owner->address) }}</textarea>
@@ -77,7 +82,7 @@
             <!-- STEP 2: Turf Details -->
             <div class="wizard-panel">
                 <h5 class="mb-3"><i class="bi bi-geo-alt text-success me-2"></i>Step 2: Turf Venue Information</h5>
-                <div class="row g-3 small">
+                <div class="row g-3 small" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Turf Name *</label>
                         <input type="text" name="name" class="form-control" value="{{ old('name', $turf->name) }}" placeholder="e.g. Bopal Pro Cricket Ground" data-step-required required>
@@ -94,14 +99,19 @@
                         <label class="form-label fw-semibold">Player Capacity *</label>
                         <input type="number" name="capacity" class="form-control" value="{{ old('capacity', $turf->capacity ?? 18) }}" min="2" max="200" required>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">City *</label>
-                        <input type="text" name="city" class="form-control" value="{{ old('city', $turf->city ?? $owner->city) }}" data-step-required>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">State</label>
-                        <input type="text" name="state" class="form-control" value="{{ old('state', $turf->state ?? $owner->state) }}">
-                    </div>
+                    @include('partials.location-fields', [
+                        'withGroupWrapper' => false,
+                        'stateName' => 'state',
+                        'cityName' => 'city',
+                        'stateId' => 'wizard_turf_state',
+                        'cityId' => 'wizard_turf_city',
+                        'stateValue' => old('state', $turf->state ?? $owner->state),
+                        'cityValue' => old('city', $turf->city ?? $owner->city),
+                        'cityStepRequired' => true,
+                        'labelClass' => 'form-label fw-semibold',
+                        'stateColClass' => 'col-md-4',
+                        'cityColClass' => 'col-md-4',
+                    ])
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">Pincode</label>
                         <input type="text" name="pincode" class="form-control" value="{{ old('pincode', $turf->pincode) }}">
@@ -158,6 +168,14 @@
                                 </div>
                             @endforeach
                         </div>
+                    </div>
+
+                    <div class="col-12 mt-3 pt-3 border-top">
+                        <h6 class="fw-bold mb-2">
+                            <i class="bi bi-palette text-success me-2"></i>Page Customization (Banner, Logo, Colors, Gallery &amp; Socials)
+                        </h6>
+                        <p class="small text-muted mb-3">Optional during initial registration — you can update these anytime from <strong>Page Customization</strong>.</p>
+                        @include('owner.turfs._customization_fields', ['turf' => $turf, 'owner' => $owner])
                     </div>
                 </div>
             </div>
@@ -250,12 +268,20 @@
                     <div class="col-md-4"><label class="form-label fw-semibold">Payment Hold Timeout (Mins)</label><input type="number" name="hold_minutes" min="3" max="30" class="form-control" value="{{ old('hold_minutes', $turf->hold_minutes ?? 10) }}"></div>
 
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Advance Payment Required</label>
-                        <select name="advance_percent" class="form-select">
-                            @foreach ([0 => '0% (Pay at Turf)', 25 => '25% Advance', 50 => '50% Advance', 100 => '100% Full Online'] as $pct => $lbl)
-                                <option value="{{ $pct }}" @selected((int) old('advance_percent', $turf->advance_percent ?? 50) === $pct)>{{ $lbl }}</option>
-                            @endforeach
-                        </select>
+                        <label class="form-label fw-semibold">Default Advance Payment (%)</label>
+                        <div class="input-group">
+                            <input type="number" name="advance_percent" min="0" max="100" class="form-control" value="{{ old('advance_percent', $turf->advance_percent ?? 50) }}" placeholder="50">
+                            <span class="input-group-text">%</span>
+                        </div>
+                        <div class="form-text">Partial online advance option (0–100%, e.g. 25, 50, 100).</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">On-Arrival Min Deposit (%)</label>
+                        <div class="input-group">
+                            <input type="number" name="on_arrival_min_percent" min="0" max="100" class="form-control" value="{{ old('on_arrival_min_percent', $turf->on_arrival_min_percent ?? 10) }}" placeholder="10">
+                            <span class="input-group-text">%</span>
+                        </div>
+                        <div class="form-text">Mandatory online token % even when Pay at Turf is chosen (e.g. 10%). Set 0 for ₹0 upfront.</div>
                     </div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Cancellation Cutoff (Hours)</label><input type="number" name="cancellation_hours" class="form-control" value="{{ old('cancellation_hours', $turf->cancellation_hours ?? 4) }}"></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Max Advance Booking (Days)</label><input type="number" name="max_advance_days" class="form-control" value="{{ old('max_advance_days', $turf->max_advance_days ?? 30) }}"></div>

@@ -59,21 +59,41 @@
                                     <label class="border rounded-3 p-3 cursor-pointer d-flex justify-content-between align-items-center">
                                         <div class="form-check mb-0">
                                             <input class="form-check-input payment-option-radio" type="radio" name="payment_option" value="offline_turf" @checked(! $turf->online_payment_enabled)>
-                                            <span class="form-check-label fw-semibold ms-1">Pay at Turf Reception (Offline)</span>
-                                            <div class="small text-muted ms-1">Booking enters <strong>Pending</strong> status until paid at desk via Cash or QR.</div>
+                                            @if ($onArrivalMinPct > 0)
+                                                <span class="form-check-label fw-semibold ms-1">Pay on Arrival ({{ 100 - $onArrivalMinPct }}% at Turf + {{ $onArrivalMinPct }}% Deposit Online)</span>
+                                                <div class="small text-muted ms-1">
+                                                    Pay <strong>₹{{ number_format($onArrivalDepositAmount, 0) }}</strong> ({{ $onArrivalMinPct }}%) online now before creating your booking, and pay the remaining <strong>₹{{ number_format($onArrivalBalanceAmount, 0) }}</strong> at the turf.
+                                                </div>
+                                            @else
+                                                <span class="form-check-label fw-semibold ms-1">Pay at Turf Reception (Offline)</span>
+                                                <div class="small text-muted ms-1">Booking enters <strong>Pending</strong> status until paid at desk via Cash or QR.</div>
+                                            @endif
                                         </div>
-                                        <span class="fw-bold">₹{{ number_format((float) $booking->total_amount, 0) }} due</span>
+                                        @if ($onArrivalMinPct > 0)
+                                            <span class="fw-bold text-primary text-nowrap">₹{{ number_format($onArrivalDepositAmount, 0) }} due now</span>
+                                        @else
+                                            <span class="fw-bold text-nowrap">₹{{ number_format((float) $booking->total_amount, 0) }} due</span>
+                                        @endif
                                     </label>
                                 @endif
                             </div>
+
+                            @if ($onArrivalMinPct > 0 && $turf->offline_payment_enabled)
+                                <div id="onArrivalDepositNotice" class="alert alert-light border small mt-3 mb-0 {{ $turf->online_payment_enabled ? 'd-none' : '' }}">
+                                    <i class="bi bi-shield-lock text-success me-1"></i>
+                                    To prevent fake/unconfirmed slot blocking, pay-on-arrival bookings require a minimum <strong>{{ $onArrivalMinPct }}% (₹{{ number_format($onArrivalDepositAmount, 0) }})</strong> online deposit first.
+                                </div>
+                            @endif
 
                             <h6 class="fw-bold mt-4 mb-2">Payment Method</h6>
                             <div class="row g-2 small" id="paymentMethodSelector">
                                 <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="razorpay_upi" checked> Razorpay UPI</label></div>
                                 <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="razorpay_card"> Debit / Credit Card</label></div>
                                 <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="razorpay_netbanking"> NetBanking</label></div>
-                                <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="offline_cash" @checked(! $turf->online_payment_enabled)> Cash at Venue</label></div>
-                                <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="offline_upi"> Reception UPI QR</label></div>
+                                @if ($turf->offline_payment_enabled && $onArrivalMinPct <= 0)
+                                    <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="offline_cash" @checked(! $turf->online_payment_enabled)> Cash at Venue</label></div>
+                                    <div class="col-md-4"><label class="border rounded-3 p-2 d-flex align-items-center gap-2"><input type="radio" name="payment_method" value="offline_upi"> Reception UPI QR</label></div>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -119,23 +139,42 @@
     @endif
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            document.querySelectorAll('.payment-option-radio').forEach((radio) => {
-                radio.addEventListener('change', () => {
-                    if (radio.value === 'offline_turf') {
-                        const cashRadio = document.querySelector('input[name="payment_method"][value="offline_cash"]');
-                        if (cashRadio) cashRadio.checked = true;
-                    } else {
-                        const upiRadio = document.querySelector('input[name="payment_method"][value="razorpay_upi"]');
-                        if (upiRadio && document.querySelector('input[name="payment_method"]:checked')?.value.startsWith('offline_')) {
-                            upiRadio.checked = true;
-                        }
+            const onArrivalMinPct = {{ (int) $onArrivalMinPct }};
+            const onArrivalNotice = document.getElementById('onArrivalDepositNotice');
+            const submitBtn = document.getElementById('bookingPaySubmitBtn');
+            const submitLabelMap = {
+                online_full: @json('Pay ₹' . number_format((float) $booking->total_amount, 0) . ' & Confirm Booking'),
+                online_advance: @json('Pay ₹' . number_format((float) $advanceAmount, 0) . ' Advance & Book'),
+                offline_turf: @json($onArrivalMinPct > 0 ? 'Pay ₹' . number_format((float) $onArrivalDepositAmount, 0) . ' (' . $onArrivalMinPct . '% Deposit) & Book' : 'Complete & Verify Booking'),
+            };
+
+            const syncPaymentSelectionUi = () => {
+                const checkedOpt = document.querySelector('input[name="payment_option"]:checked')?.value || 'online_full';
+                if (checkedOpt === 'offline_turf' && onArrivalMinPct <= 0) {
+                    const cashRadio = document.querySelector('input[name="payment_method"][value="offline_cash"]');
+                    if (cashRadio) cashRadio.checked = true;
+                } else {
+                    const upiRadio = document.querySelector('input[name="payment_method"][value="razorpay_upi"]');
+                    const currentMethod = document.querySelector('input[name="payment_method"]:checked')?.value || '';
+                    if (upiRadio && (!currentMethod || currentMethod.startsWith('offline_'))) {
+                        upiRadio.checked = true;
                     }
-                });
+                }
+                if (onArrivalNotice) {
+                    onArrivalNotice.classList.toggle('d-none', checkedOpt !== 'offline_turf');
+                }
+                if (submitBtn && submitLabelMap[checkedOpt]) {
+                    submitBtn.innerHTML = submitLabelMap[checkedOpt] + ' <i class="bi bi-check2-circle ms-1"></i>';
+                }
+            };
+
+            document.querySelectorAll('.payment-option-radio').forEach((radio) => {
+                radio.addEventListener('change', syncPaymentSelectionUi);
             });
+            syncPaymentSelectionUi();
 
             @if (! empty($hasRazorpayCheckout))
             const form = document.getElementById('bookingPaymentForm');
-            const submitBtn = document.getElementById('bookingPaySubmitBtn');
             const orderIdInput = document.getElementById('bookingRzpOrderId');
             const paymentIdInput = document.getElementById('bookingRzpPaymentId');
             const signatureInput = document.getElementById('bookingRzpSignature');
@@ -143,19 +182,25 @@
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
             if (form && submitBtn) {
-                const origBtnHtml = submitBtn.innerHTML;
-
                 form.addEventListener('submit', async function (e) {
+                    const origBtnHtml = submitBtn.innerHTML;
                     const selectedOption = document.querySelector('input[name="payment_option"]:checked')?.value || 'online_full';
                     const selectedMethod = document.querySelector('input[name="payment_method"]:checked')?.value || 'razorpay_upi';
 
-                    if (selectedOption === 'offline_turf' || selectedMethod.startsWith('offline_')) {
+                    if (selectedOption === 'offline_turf' && onArrivalMinPct <= 0) {
+                        return;
+                    }
+                    if (selectedMethod.startsWith('offline_') && !(selectedOption === 'offline_turf' && onArrivalMinPct > 0)) {
                         return;
                     }
                     if (paymentIdInput.value && signatureInput.value) {
                         return;
                     }
                     if (typeof window.Razorpay === 'undefined') {
+                        e.preventDefault();
+                        if (typeof window.showToast === 'function') {
+                            window.showToast('Razorpay Checkout failed to load. Please refresh the page or check your internet connection.', 'error');
+                        }
                         return;
                     }
 

@@ -90,6 +90,7 @@
                             </td>
                             <td class="text-nowrap">
                                 <a href="{{ route('owner.turfs.show', $turf) }}" class="btn btn-sm btn-outline-dark">Manage</a>
+                                <a href="{{ route('owner.turfs.customize', $turf) }}" class="btn btn-sm btn-outline-success">Customize Page</a>
                                 <a href="{{ route('owner.turfs.wizard.edit', $turf) }}" class="btn btn-sm btn-outline-primary">Edit Wizard</a>
                                 @if (in_array($turf->status, ['approved', 'inactive'], true))
                                     <form method="POST" action="{{ route('owner.turfs.toggle-status', $turf) }}" class="d-inline">

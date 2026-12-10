@@ -200,14 +200,21 @@ class BookingFlowController extends Controller
         $booking->load(['turf', 'ground', 'category', 'slots', 'addons']);
         $turf = $booking->turf;
 
-        $advancePct = (int) ($turf->advance_percent ?: 100);
+        $advancePct = max(0, min(100, (int) ($turf->advance_percent ?? 0)));
         $hasAdvanceOption = $advancePct > 0 && $advancePct < 100;
         $advanceAmount = $hasAdvanceOption
             ? round((float) $booking->total_amount * ($advancePct / 100), 2)
             : (float) $booking->total_amount;
 
+        $onArrivalMinPct = $turf->onArrivalMinPercent();
+        $onArrivalDepositAmount = $onArrivalMinPct > 0
+            ? round((float) $booking->total_amount * ($onArrivalMinPct / 100), 2)
+            : 0.0;
+        $onArrivalBalanceAmount = max(0, round((float) $booking->total_amount - $onArrivalDepositAmount, 2));
+
         $gateway = $paymentService->getGateway();
-        $hasRazorpayCheckout = $paymentService->isLiveCheckoutConfigured($gateway) && $turf->online_payment_enabled;
+        $hasRazorpayCheckout = $paymentService->isLiveCheckoutConfigured($gateway)
+            && ($turf->online_payment_enabled || ($turf->offline_payment_enabled && $onArrivalMinPct > 0));
 
         return view('booking.step4-payment', compact(
             'booking',
@@ -215,6 +222,9 @@ class BookingFlowController extends Controller
             'advancePct',
             'hasAdvanceOption',
             'advanceAmount',
+            'onArrivalMinPct',
+            'onArrivalDepositAmount',
+            'onArrivalBalanceAmount',
             'gateway',
             'hasRazorpayCheckout'
         ));
@@ -228,7 +238,7 @@ class BookingFlowController extends Controller
         $this->authorizeCustomerBooking($booking);
 
         $validated = $request->validate([
-            'payment_option' => ['required', 'in:online_full,online_advance'],
+            'payment_option' => ['required', 'in:online_full,online_advance,offline_turf'],
             'payment_method' => ['nullable', 'in:razorpay_upi,razorpay_card,razorpay_netbanking'],
         ]);
 

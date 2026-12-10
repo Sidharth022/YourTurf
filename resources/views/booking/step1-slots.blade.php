@@ -180,6 +180,23 @@
                                     <div class="alert alert-light border small mt-3 mb-0">
                                         <i class="bi bi-shield-lock me-1 text-success"></i>You'll be asked to <a href="{{ route('login') }}" class="fw-semibold">sign in as a customer</a> to lock slots for {{ $turf->hold_minutes ?: 10 }} minutes.
                                     </div>
+                                @elseif (! auth()->user()->isCustomer())
+                                    <div class="alert alert-warning small mt-3 mb-0">
+                                        <div class="fw-semibold mb-1">
+                                            <i class="bi bi-exclamation-triangle me-1"></i>Signed in as {{ ucfirst(auth()->user()->role) }}
+                                        </div>
+                                        <p class="mb-2">Online customer slot checkout requires a <strong>Customer</strong> account.</p>
+                                        <div class="d-grid gap-2">
+                                            @if (auth()->user()->isOwner() && (int) current_owner()?->id === (int) $turf->owner_id)
+                                                <a href="{{ route('owner.bookings.create', ['turf_id' => $turf->id]) }}" class="btn btn-sm btn-dark">
+                                                    <i class="bi bi-calendar-plus me-1"></i>Create Walk-in Booking Instead
+                                                </a>
+                                            @endif
+                                            <button type="submit" form="switchCustomerLogoutForm" class="btn btn-sm btn-outline-dark">
+                                                <i class="bi bi-box-arrow-right me-1"></i>Sign Out to Book as Customer
+                                            </button>
+                                        </div>
+                                    </div>
                                 @else
                                     <p class="small text-muted mt-3 mb-0">
                                         <i class="bi bi-clock-history me-1 text-success"></i>Selected slots are temporarily locked for <strong>{{ $turf->hold_minutes ?: 10 }} minutes</strong> during checkout.
@@ -197,6 +214,12 @@
                     </div>
                 </div>
             </form>
+
+            @if (auth()->check() && ! auth()->user()->isCustomer())
+                <form id="switchCustomerLogoutForm" method="POST" action="{{ route('logout') }}" class="d-none">
+                    @csrf
+                </form>
+            @endif
         </div>
     </section>
 @endsection

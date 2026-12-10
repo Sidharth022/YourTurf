@@ -13,6 +13,10 @@ class Turf extends Model
 {
     use HasFactory, SoftDeletes;
 
+    protected $attributes = [
+        'on_arrival_min_percent' => 10,
+    ];
+
     protected $fillable = [
         'owner_id',
         'name',
@@ -39,6 +43,7 @@ class Turf extends Model
         'special_discount_percent',
         'special_offer_rule',
         'advance_percent',
+        'on_arrival_min_percent',
         'cancellation_hours',
         'max_advance_days',
         'min_slots',
@@ -56,6 +61,17 @@ class Turf extends Model
         'status',
         'rejection_reason',
         'featured_image',
+        'banner_title',
+        'banner_subtitle',
+        'banner_image',
+        'logo',
+        'primary_color',
+        'secondary_color',
+        'gallery_images',
+        'contact_email',
+        'contact_phone',
+        'map_embed_url',
+        'social_links',
     ];
 
     protected function casts(): array
@@ -70,10 +86,14 @@ class Turf extends Model
             'base_rate_30min' => 'decimal:2',
             'peak_rate_30min' => 'decimal:2',
             'weekend_rate_30min' => 'decimal:2',
+            'advance_percent' => 'integer',
+            'on_arrival_min_percent' => 'integer',
             'auto_confirm' => 'boolean',
             'online_payment_enabled' => 'boolean',
             'offline_payment_enabled' => 'boolean',
             'is_draft' => 'boolean',
+            'gallery_images' => 'array',
+            'social_links' => 'array',
         ];
     }
 
@@ -157,6 +177,167 @@ class Turf extends Model
     public function slotBlocks(): HasMany
     {
         return $this->hasMany(TurfSlotBlock::class)->orderByDesc('starts_at');
+    }
+
+    public function onArrivalMinPercent(): int
+    {
+        return max(0, min(100, (int) ($this->on_arrival_min_percent ?? 0)));
+    }
+
+    public function inquiries(): HasMany
+    {
+        return $this->hasMany(TurfInquiry::class)->latest();
+    }
+
+    public function resolveMediaUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+
+        if (str_starts_with($path, 'images/') || str_starts_with($path, 'assets/')) {
+            return asset($path);
+        }
+
+        return asset('storage/' . ltrim($path, '/'));
+    }
+
+    public function bannerImageUrl(): string
+    {
+        return $this->resolveMediaUrl($this->banner_image) ?: turf_photo_url($this);
+    }
+
+    public function logoUrl(): ?string
+    {
+        return $this->resolveMediaUrl($this->logo)
+            ?: $this->resolveMediaUrl($this->owner?->logo);
+    }
+
+    /**
+     * Resolve gallery image URLs for LightGallery, falling back cleanly when none are uploaded.
+     *
+     * @return array<int, string>
+     */
+    public function galleryPhotoUrls(): array
+    {
+        $paths = array_values(array_filter($this->gallery_images ?? [], fn ($item) => is_string($item) && trim($item) !== ''));
+
+        if ($paths !== []) {
+            return array_values(array_unique(array_filter(array_map(fn (string $path) => $this->resolveMediaUrl($path), $paths))));
+        }
+
+        return array_values(array_unique([
+            $this->bannerImageUrl(),
+            asset('images/turf-cricket-arena.jpg'),
+            asset('images/turf-football-club.jpg'),
+            asset('images/turf-hero-pitch.jpg'),
+        ]));
+    }
+
+    public function themePrimaryColor(): string
+    {
+        $color = (string) ($this->primary_color ?: '#0F7B56');
+
+        return preg_match('/^#[0-9A-Fa-f]{6}$/', $color) ? strtoupper($color) : '#0F7B56';
+    }
+
+    public function themeSecondaryColor(): string
+    {
+        $color = (string) ($this->secondary_color ?: '#0D1912');
+
+        return preg_match('/^#[0-9A-Fa-f]{6}$/', $color) ? strtoupper($color) : '#0D1912';
+    }
+
+    public function primaryRgb(): string
+    {
+        return self::hexToRgbString($this->themePrimaryColor());
+    }
+
+    public function secondaryRgb(): string
+    {
+        return self::hexToRgbString($this->themeSecondaryColor());
+    }
+
+    public function primaryContrastColor(): string
+    {
+        return self::contrastColorForHex($this->themePrimaryColor());
+    }
+
+    public function secondaryContrastColor(): string
+    {
+        return self::contrastColorForHex($this->themeSecondaryColor());
+    }
+
+    public static function contrastColorForHex(string $hex): string
+    {
+        $clean = ltrim($hex, '#');
+        if (strlen($clean) !== 6) {
+            return '#FFFFFF';
+        }
+
+        $r = hexdec(substr($clean, 0, 2));
+        $g = hexdec(substr($clean, 2, 2));
+        $b = hexdec(substr($clean, 4, 2));
+        $yiq = (($r * 299) + ($g * 587) + ($b * 114)) / 1000;
+
+        return $yiq >= 165 ? '#0F172A' : '#FFFFFF';
+    }
+
+    public static function hexToRgbString(string $hex): string
+    {
+        $clean = ltrim($hex, '#');
+        if (strlen($clean) !== 6) {
+            return '15, 123, 86';
+        }
+
+        return hexdec(substr($clean, 0, 2)) . ', '
+            . hexdec(substr($clean, 2, 2)) . ', '
+            . hexdec(substr($clean, 4, 2));
+    }
+
+    public function resolvedContactEmail(): ?string
+    {
+        return $this->contact_email ?: $this->owner?->email;
+    }
+
+    public function resolvedContactPhone(): ?string
+    {
+        return $this->contact_phone ?: $this->owner?->phone;
+    }
+
+    public function resolvedMapEmbedUrl(): ?string
+    {
+        $raw = trim((string) $this->map_embed_url);
+        if ($raw !== '' && str_starts_with($raw, 'https://') && (str_contains($raw, 'output=embed') || str_contains($raw, '/maps/embed'))) {
+            return $raw;
+        }
+
+        $query = trim(implode(', ', array_filter([$this->name, $this->address, $this->city, $this->state, $this->pincode])));
+        if ($query === '') {
+            return null;
+        }
+
+        return 'https://maps.google.com/maps?q=' . rawurlencode($query) . '&t=&z=14&ie=UTF8&iwloc=&output=embed';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function resolvedSocialLinks(): array
+    {
+        $links = is_array($this->social_links) ? $this->social_links : [];
+
+        return array_filter([
+            'instagram' => trim((string) ($links['instagram'] ?? '')),
+            'facebook' => trim((string) ($links['facebook'] ?? '')),
+            'youtube' => trim((string) ($links['youtube'] ?? '')),
+            'whatsapp' => trim((string) ($links['whatsapp'] ?? '')),
+            'website' => trim((string) ($links['website'] ?? ($this->owner?->website ?? ''))),
+        ], fn (string $value) => $value !== '');
     }
 
     /**

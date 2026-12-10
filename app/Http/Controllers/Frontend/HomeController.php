@@ -3,14 +3,20 @@
 namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
+use App\Models\Lead;
+use App\Models\PaymentGatewaySetting;
+use App\Models\Plan;
 use App\Models\Turf;
+use App\Models\TurfInquiry;
+use App\Services\LocationService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class HomeController extends Controller
 {
-    public function index(): View
+    public function index(LocationService $locations): View
     {
         $featuredTurfs = Turf::query()
             ->where('status', 'approved')
@@ -20,20 +26,43 @@ class HomeController extends Controller
             ->take(6)
             ->get();
 
-        $cities = Turf::where('status', 'approved')
+        $dbCities = Turf::where('status', 'approved')
             ->whereNotNull('city')
             ->distinct()
-            ->orderBy('city')
             ->pluck('city');
+
+        $cities = collect($locations->cityNames(null))
+            ->merge($dbCities)
+            ->map(fn ($city) => trim((string) $city))
+            ->filter()
+            ->unique()
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
 
         $favouriteIds = Auth::check() && Auth::user()->isCustomer()
             ? Auth::user()->favouriteTurfs()->pluck('turfs.id')->all()
             : [];
 
-        return view('frontend.home', compact('featuredTurfs', 'cities', 'favouriteIds'));
+        $plans = Plan::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('monthly_price')
+            ->get();
+
+        $razorpayEnabled = (bool) PaymentGatewaySetting::query()
+            ->where('provider', 'razorpay')
+            ->value('is_active');
+
+        return view('frontend.home', compact(
+            'featuredTurfs',
+            'cities',
+            'favouriteIds',
+            'plans',
+            'razorpayEnabled'
+        ));
     }
 
-    public function turfs(Request $request): View
+    public function turfs(Request $request, LocationService $locations): View
     {
         $query = Turf::query()
             ->where('status', 'approved')
@@ -44,10 +73,15 @@ class HomeController extends Controller
             $qText = trim($request->string('q')->toString());
             $query->where(function ($sub) use ($qText) {
                 $sub->where('name', 'like', "%{$qText}%")
+                    ->orWhere('state', 'like', "%{$qText}%")
                     ->orWhere('city', 'like', "%{$qText}%")
                     ->orWhere('address', 'like', "%{$qText}%")
                     ->orWhere('tagline', 'like', "%{$qText}%");
             });
+        }
+
+        if ($request->filled('state') && $request->state !== 'all') {
+            $query->where('state', $request->state);
         }
 
         if ($request->filled('city') && $request->city !== 'all') {
@@ -76,12 +110,20 @@ class HomeController extends Controller
         };
 
         $turfs = $query->paginate(9)->withQueryString();
-        $cities = Turf::where('status', 'approved')->whereNotNull('city')->distinct()->orderBy('city')->pluck('city');
+        $dbCities = Turf::where('status', 'approved')->whereNotNull('city')->distinct()->pluck('city');
+        $selectedState = $request->filled('state') && $request->state !== 'all' ? $request->string('state')->toString() : null;
+        $cities = collect($locations->cityNames($selectedState))
+            ->merge($selectedState ? [] : $dbCities)
+            ->map(fn ($city) => trim((string) $city))
+            ->filter()
+            ->unique()
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
         $favouriteIds = Auth::check() && Auth::user()->isCustomer()
             ? Auth::user()->favouriteTurfs()->pluck('turfs.id')->all()
             : [];
 
-        return view('frontend.turfs', compact('turfs', 'cities', 'favouriteIds'));
+        return view('frontend.turfs', compact('turfs', 'cities', 'dbCities', 'favouriteIds'));
     }
 
     public function showTurf(Turf $turf): View
@@ -104,5 +146,58 @@ class HomeController extends Controller
         $avgRating = $turf->averageRating();
 
         return view('frontend.turf-detail', compact('turf', 'isFavourite', 'slots', 'avgRating'));
+    }
+
+    public function submitContact(Request $request, Turf $turf): RedirectResponse
+    {
+        $viewerOwnerId = current_owner()?->id;
+        abort_unless($turf->status === 'approved' || ($viewerOwnerId && (int) $turf->owner_id === $viewerOwnerId), 404);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'max:160'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'message' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $inquiry = TurfInquiry::create([
+            'turf_id' => $turf->id,
+            'owner_id' => $turf->owner_id,
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'phone' => $validated['phone'] ?? null,
+            'message' => $validated['message'],
+            'status' => 'new',
+        ]);
+
+        if ($turf->owner && plan_allows('leads_enabled', $turf->owner)) {
+            $primarySport = is_array($turf->sports) && ! empty($turf->sports[0])
+                ? (string) $turf->sports[0]
+                : 'Box Cricket';
+
+            Lead::create([
+                'owner_id' => $turf->owner_id,
+                'turf_id' => $turf->id,
+                'name' => $validated['name'],
+                'phone' => ! empty($validated['phone']) ? substr($validated['phone'], 0, 30) : 'Not provided',
+                'email' => $validated['email'],
+                'sport_interest' => $primarySport,
+                'source' => 'Turf Microsite',
+                'stage' => 'new',
+                'notes' => $validated['message'],
+            ]);
+        }
+
+        activity_log(
+            'turf.inquiry.submitted',
+            "Visitor enquiry received for turf {$turf->name}",
+            $inquiry,
+            $turf->owner_id
+        );
+
+        return redirect()
+            ->to(route('turfs.show', $turf) . '#contact')
+            ->with('contact_success', 'Thank you! Your enquiry has been sent to ' . $turf->name . '.')
+            ->with('success', 'Enquiry submitted successfully!');
     }
 }

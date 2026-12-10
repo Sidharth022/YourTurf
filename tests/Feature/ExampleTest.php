@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\RegistrationOtpMail;
 use App\Models\Owner;
 use App\Models\Plan;
 use App\Models\User;
@@ -9,6 +10,7 @@ use Database\Seeders\PlanSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
@@ -23,6 +25,9 @@ class ExampleTest extends TestCase
 
     public function test_customer_registration_is_free_and_redirects_to_customer_dashboard(): void
     {
+        Mail::fake();
+        $capturedOtp = null;
+
         $response = $this->post('/register', [
             'account_type' => 'customer',
             'name' => 'Priya Mehta',
@@ -32,12 +37,24 @@ class ExampleTest extends TestCase
             'password_confirmation' => 'password123',
         ]);
 
-        $response->assertRedirect(route('customer.dashboard'));
-        $this->assertDatabaseHas('users', ['email' => 'priya@example.com', 'role' => 'customer']);
+        $response->assertRedirect(route('otp.verify.show'));
+        $this->assertDatabaseHas('users', ['email' => 'priya@example.com', 'role' => 'customer', 'email_verified_at' => null]);
+
+        Mail::assertSent(RegistrationOtpMail::class, function (RegistrationOtpMail $mail) use (&$capturedOtp) {
+            $capturedOtp = $mail->otp;
+
+            return $mail->hasTo('priya@example.com');
+        });
+
+        $this->post(route('otp.verify.submit'), ['otp' => $capturedOtp])
+            ->assertRedirect(route('customer.dashboard'));
+        $this->assertNotNull(User::where('email', 'priya@example.com')->firstOrFail()->email_verified_at);
     }
 
     public function test_owner_registration_is_paid_and_activates_after_checkout(): void
     {
+        Mail::fake();
+        $capturedOtp = null;
         $this->seed([SettingSeeder::class, PlanSeeder::class]);
         $starterPlan = Plan::where('slug', 'starter-base')->firstOrFail();
 
@@ -53,7 +70,17 @@ class ExampleTest extends TestCase
             'password_confirmation' => 'password123',
         ]);
 
-        $response->assertRedirect(route('owner.registration.checkout'));
+        $response->assertRedirect(route('otp.verify.show'));
+
+        Mail::assertSent(RegistrationOtpMail::class, function (RegistrationOtpMail $mail) use (&$capturedOtp) {
+            $capturedOtp = $mail->otp;
+
+            return $mail->hasTo('rahul@example.com');
+        });
+
+        $this->post(route('otp.verify.submit'), ['otp' => $capturedOtp])
+            ->assertRedirect(route('owner.registration.checkout'));
+
         $this->assertDatabaseHas('users', ['email' => 'rahul@example.com', 'role' => 'owner']);
         $this->assertDatabaseHas('owners', ['business_name' => 'Apex Turf Club', 'status' => 'pending']);
         $this->assertDatabaseHas('subscription_payments', ['amount' => 200.00, 'status' => 'pending']);

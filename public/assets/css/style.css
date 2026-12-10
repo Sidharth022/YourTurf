@@ -17,8 +17,8 @@
   --yt-muted: #64786C;
 
   /* Sports Font Stacks */
-  --yt-font-display: "Chakra Petch", "Barlow Condensed", "Oswald", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --yt-font-body: "Barlow", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --yt-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --yt-font-body: 'Poppins', 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
 
   /* Turf Brand Accents */
   --yt-accent: #10B981;          /* Vibrant Pitch Emerald */
@@ -67,13 +67,20 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-h1, h2, h3, h4, h5, h6,
-.h1, .h2, .h3, .h4, .h5, .h6 {
+h1, h2, h3,
+.h1, .h2, .h3 {
   font-family: var(--yt-font-display);
   font-weight: 700;
   color: var(--yt-text);
+  letter-spacing: -0.02em;
+}
+
+h4, h5, h6,
+.h4, .h5, .h6 {
+  font-family: var(--yt-font-body);
+  font-weight: 600;
+  color: var(--yt-text);
   letter-spacing: -0.015em;
-  text-transform: uppercase;
 }
 
 .h1, h1 { font-size: 2.25rem; }
@@ -105,12 +112,11 @@ a:hover {
    BUTTONS & FORM CONTROLS (Tactile Athletic Precision)
    ============================================================================ */
 .btn {
-  font-family: var(--yt-font-display);
-  font-weight: 700;
+  font-family: var(--yt-font-body);
+  font-weight: 600;
   border-radius: 10px;
   font-size: 0.95rem;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   padding: 0.55rem 1.1rem;
   transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -296,13 +302,12 @@ a:hover {
    STATUS BADGES (Match Scoreboard Pills)
    ============================================================================ */
 .badge {
-  font-family: var(--yt-font-display);
-  font-weight: 700;
+  font-family: var(--yt-font-body);
+  font-weight: 600;
   padding: 0.4em 0.8rem;
   border-radius: 999px;
   font-size: 0.8rem;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .badge-active, .badge-paid, .badge-approved, .badge-completed, .badge-converted {
@@ -344,7 +349,7 @@ a:hover {
   margin-bottom: 0;
 }
 .table-turfsaas thead th {
-  font-family: var(--yt-font-display);
+  font-family: var(--yt-font-body);
   background-color: var(--yt-surface-subtle);
   color: var(--yt-text-secondary);
   font-weight: 700;
@@ -537,19 +542,27 @@ a:hover {
    PUBLIC FRONTEND & TURF VENUE DISCOVERY CARDS
    ============================================================================ */
 .ts-public-navbar {
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--yt-border);
 }
+@media (min-width: 992px) {
+  .ts-public-navbar .navbar-brand,
+  .ts-public-navbar .ts-nav-actions {
+    min-width: 240px;
+  }
+  .ts-public-navbar .ts-nav-actions {
+    justify-content: flex-end;
+  }
+}
 .ts-public-navbar .nav-link {
-  font-family: var(--yt-font-display);
+  font-family: var(--yt-font-body);
   color: var(--yt-text-secondary);
-  font-weight: 700;
-  font-size: 0.985rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  padding: 0.55rem 1rem;
+  font-weight: 500;
+  font-size: 0.94rem;
+  letter-spacing: 0.005em;
+  padding: 0.45rem 0.9rem;
   border-radius: 8px;
 }
 .ts-public-navbar .nav-link:hover,
@@ -844,8 +857,8 @@ a:hover {
 }
 
 .filter-sidebar .form-label {
-  font-family: var(--yt-font-display);
-  font-weight: 700;
+  font-family: var(--yt-font-body);
+  font-weight: 600;
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1219,26 +1232,29 @@ a:hover {
   border-left-color: #2563EB;
 }
 
-/* Public Website Dedicated Typography (Oswald, sans-serif) */
+/* Public Website Dedicated Typography (Plus Jakarta Sans H1-H3 + Poppins H4+/Body) */
 body.yt-website {
-  --yt-font-display: 'Oswald', sans-serif;
-  --yt-font-body: 'Oswald', sans-serif;
-  font-family: 'Oswald', sans-serif;
+  --yt-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --yt-font-body: 'Poppins', 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--yt-font-body);
+}
+body.yt-website h1,
+body.yt-website h2,
+body.yt-website h3,
+body.yt-website .h1,
+body.yt-website .h2,
+body.yt-website .h3 {
+  font-family: var(--yt-font-display);
 }
 body.yt-website .slot-btn .slot-rate,
 body.yt-website .slot-btn .slot-meta,
 body.yt-website .btn,
-body.yt-website h1,
-body.yt-website h2,
-body.yt-website h3,
 body.yt-website h4,
 body.yt-website h5,
 body.yt-website h6,
-body.yt-website .h1,
-body.yt-website .h2,
-body.yt-website .h3,
 body.yt-website .h4,
 body.yt-website .h5,
-body.yt-website .h6 {
-  font-family: 'Oswald', sans-serif;
+body.yt-website .h6,
+body.yt-website p {
+  font-family: var(--yt-font-body);
 }

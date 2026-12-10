@@ -4,33 +4,45 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="yt-locations-states-url" content="{{ route('locations.states') }}">
+    <meta name="yt-locations-cities-url" content="{{ route('locations.cities') }}">
     <title>@yield('title', setting('site_name', 'YourTurf')) - Sports Venue Platform</title>
+    @stack('meta')
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css" rel="stylesheet">
     <link href="{{ asset('assets/css/style.css') }}" rel="stylesheet">
     @stack('styles')
 </head>
 <body class="d-flex flex-column min-vh-100 yt-website">
     <nav class="navbar navbar-expand-lg ts-public-navbar sticky-top">
-        <div class="container py-1">
-            <a class="navbar-brand text-decoration-none me-4" href="{{ route('home') }}">
-                @include('partials.brand-logo', ['variant' => 'full', 'height' => 30, 'fontSize' => '1.15rem'])
+        <div class="container py-2">
+            <a class="navbar-brand text-decoration-none me-lg-0" href="{{ route('home') }}">
+                @include('partials.brand-logo', ['variant' => 'full', 'height' => 44, 'fontSize' => '1.5rem'])
             </a>
             <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar">
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="mainNavbar">
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                <ul class="navbar-nav mx-auto mb-2 mb-lg-0 gap-lg-1">
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('home') ? 'active fw-semibold text-dark' : '' }}" href="{{ route('home') }}">Overview</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('home') }}#why-yourturf">Why YourTurf</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('home') }}#features">Features</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('home') }}#pricing">Pricing</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('turfs.*') ? 'active fw-semibold text-dark' : '' }}" href="{{ route('turfs.index') }}">Explore Turfs</a>
                     </li>
                 </ul>
-                <div class="d-flex gap-2 align-items-center">
+                <div class="d-flex gap-2 align-items-center ts-nav-actions">
                     @auth
                         <a href="{{ dashboard_url() }}" class="btn btn-primary btn-sm px-3">
                             Go to Dashboard
@@ -41,7 +53,7 @@
                         </form>
                     @else
                         <a href="{{ route('login') }}" class="btn btn-outline-secondary btn-sm px-3">Sign In</a>
-                        <a href="{{ route('register') }}" class="btn btn-primary btn-sm px-3">Get Started</a>
+                        <a href="{{ route('register', ['account_type' => 'owner']) }}" class="btn btn-primary btn-sm px-3">Register Turf</a>
                     @endauth
                 </div>
             </div>
@@ -78,6 +90,7 @@
     <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="{{ asset('assets/js/main.js') }}"></script>
+    <script src="{{ asset('assets/js/location-picker.js') }}"></script>
     @stack('scripts')
 </body>
 </html>

@@ -123,6 +123,7 @@ class OwnerDemoSeeder extends Seeder
                 'peak_start_hour' => 18,
                 'peak_end_hour' => 22,
                 'advance_percent' => 50,
+                'on_arrival_min_percent' => 10,
                 'cancellation_hours' => 4,
                 'max_advance_days' => 30,
                 'min_slots' => 2,
@@ -130,8 +131,49 @@ class OwnerDemoSeeder extends Seeder
                 'wizard_step' => 6,
                 'is_draft' => false,
                 'status' => 'approved',
+                'banner_title' => 'GreenField Floodlit Sports Arena',
+                'banner_subtitle' => 'FIFA-grade artificial grass in Sindhu Bhavan with instant 30-min slot booking.',
+                'banner_image' => 'images/turf-hero-pitch.jpg',
+                'primary_color' => '#0F7B56',
+                'secondary_color' => '#0D1912',
+                'gallery_images' => [
+                    'images/turf-hero-pitch.jpg',
+                    'images/turf-cricket-arena.jpg',
+                    'images/turf-football-club.jpg',
+                ],
+                'contact_email' => 'bookings@greenfieldsports.test',
+                'contact_phone' => '+91 98250 11223',
+                'social_links' => [
+                    'instagram' => 'https://instagram.com/greenfieldsportsarena',
+                    'facebook' => 'https://facebook.com/greenfieldsportsarena',
+                    'youtube' => 'https://youtube.com/@greenfieldsportsarena',
+                    'whatsapp' => '919825011223',
+                ],
             ]
         );
+
+        if (blank($turf1->banner_title)) {
+            $turf1->update([
+                'banner_title' => 'GreenField Floodlit Sports Arena',
+                'banner_subtitle' => 'FIFA-grade artificial grass in Sindhu Bhavan with instant 30-min slot booking.',
+                'banner_image' => $turf1->banner_image ?: 'images/turf-hero-pitch.jpg',
+                'primary_color' => $turf1->primary_color ?: '#0F7B56',
+                'secondary_color' => $turf1->secondary_color ?: '#0D1912',
+                'gallery_images' => $turf1->gallery_images ?: [
+                    'images/turf-hero-pitch.jpg',
+                    'images/turf-cricket-arena.jpg',
+                    'images/turf-football-club.jpg',
+                ],
+                'contact_email' => $turf1->contact_email ?: 'bookings@greenfieldsports.test',
+                'contact_phone' => $turf1->contact_phone ?: '+91 98250 11223',
+                'social_links' => $turf1->social_links ?: [
+                    'instagram' => 'https://instagram.com/greenfieldsportsarena',
+                    'facebook' => 'https://facebook.com/greenfieldsportsarena',
+                    'youtube' => 'https://youtube.com/@greenfieldsportsarena',
+                    'whatsapp' => '919825011223',
+                ],
+            ]);
+        }
 
         $turf2 = Turf::firstOrCreate(
             ['slug' => 'bopal-pro-cricket-ground'],
@@ -291,8 +333,47 @@ class OwnerDemoSeeder extends Seeder
                 'wizard_step' => 6,
                 'is_draft' => false,
                 'status' => 'approved',
+                'banner_title' => 'Apex 7v7 Midnight Football Hub',
+                'banner_subtitle' => '24×7 corporate leagues & matchday turf arena in Andheri West.',
+                'banner_image' => 'images/turf-football-club.jpg',
+                'primary_color' => '#1D4ED8',
+                'secondary_color' => '#0B132B',
+                'gallery_images' => [
+                    'images/turf-football-club.jpg',
+                    'images/turf-hero-pitch.jpg',
+                    'images/turf-cricket-arena.jpg',
+                ],
+                'contact_email' => 'apex@turfsaas.test',
+                'contact_phone' => '+91 90000 00004',
+                'social_links' => [
+                    'instagram' => 'https://instagram.com/apex7v7arena',
+                    'youtube' => 'https://youtube.com/@apex7v7arena',
+                    'whatsapp' => '919000000004',
+                ],
             ]
         );
+
+        if (blank($turf->banner_title)) {
+            $turf->update([
+                'banner_title' => 'Apex 7v7 Midnight Football Hub',
+                'banner_subtitle' => '24×7 corporate leagues & matchday turf arena in Andheri West.',
+                'banner_image' => $turf->banner_image ?: 'images/turf-football-club.jpg',
+                'primary_color' => '#1D4ED8',
+                'secondary_color' => '#0B132B',
+                'gallery_images' => $turf->gallery_images ?: [
+                    'images/turf-football-club.jpg',
+                    'images/turf-hero-pitch.jpg',
+                    'images/turf-cricket-arena.jpg',
+                ],
+                'contact_email' => $turf->contact_email ?: 'apex@turfsaas.test',
+                'contact_phone' => $turf->contact_phone ?: '+91 90000 00004',
+                'social_links' => $turf->social_links ?: [
+                    'instagram' => 'https://instagram.com/apex7v7arena',
+                    'youtube' => 'https://youtube.com/@apex7v7arena',
+                    'whatsapp' => '919000000004',
+                ],
+            ]);
+        }
 
         Ground::firstOrCreate(
             ['turf_id' => $turf->id, 'slug' => 'apex-fifa-pitch'],

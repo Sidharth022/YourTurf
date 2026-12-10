@@ -104,8 +104,17 @@
                 <input type="text" id="business_name" name="business_name" value="{{ old('business_name') }}" class="form-control" placeholder="e.g. GreenField Sports Arena">
             </div>
             <div class="mb-3">
-                <label for="city" class="form-label small fw-semibold">City</label>
-                <input type="text" id="city" name="city" value="{{ old('city', 'Ahmedabad') }}" class="form-control" placeholder="e.g. Ahmedabad">
+                @include('partials.location-fields', [
+                    'stateName' => 'state',
+                    'cityName' => 'city',
+                    'stateId' => 'register_state',
+                    'cityId' => 'city',
+                    'stateValue' => old('state', 'Gujarat'),
+                    'cityValue' => old('city', 'Ahmedabad'),
+                    'stateColClass' => 'col-md-6',
+                    'cityColClass' => 'col-md-6',
+                    'wrapperClass' => 'row g-2',
+                ])
             </div>
 
             <div class="d-flex gap-2">
@@ -161,7 +170,7 @@
 
 @push('scripts')
 @php
-    $initialOwnerStep = ($errors->has('business_name') || $errors->has('city'))
+    $initialOwnerStep = ($errors->has('business_name') || $errors->has('city') || $errors->has('state'))
         ? 2
         : ($errors->hasAny(['name', 'email', 'phone', 'password']) ? 3 : 1);
 @endphp

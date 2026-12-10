@@ -47,7 +47,7 @@
             <!-- STEP 1: Business Profile -->
             <div class="wizard-panel active">
                 <h5 class="mb-3"><i class="bi bi-building text-success me-2"></i>Step 1: Business Information</h5>
-                <div class="row g-3 small">
+                <div class="row g-3 small" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Business Name *</label>
                         <input type="text" name="business_name" class="form-control" value="{{ old('business_name', $owner->business_name) }}" data-step-required required>
@@ -60,14 +60,18 @@
                         <label class="form-label fw-semibold">Phone</label>
                         <input type="text" name="business_phone" class="form-control" value="{{ old('business_phone', $owner->phone) }}">
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">City</label>
-                        <input type="text" name="business_city" class="form-control" value="{{ old('business_city', $owner->city) }}">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">State</label>
-                        <input type="text" name="business_state" class="form-control" value="{{ old('business_state', $owner->state) }}">
-                    </div>
+                    @include('partials.location-fields', [
+                        'withGroupWrapper' => false,
+                        'stateName' => 'business_state',
+                        'cityName' => 'business_city',
+                        'stateId' => 'wizard_business_state',
+                        'cityId' => 'wizard_business_city',
+                        'stateValue' => old('business_state', $owner->state),
+                        'cityValue' => old('business_city', $owner->city),
+                        'labelClass' => 'form-label fw-semibold',
+                        'stateColClass' => 'col-md-4',
+                        'cityColClass' => 'col-md-4',
+                    ])
                     <div class="col-12">
                         <label class="form-label fw-semibold">Registered Business Address</label>
                         <textarea name="business_address" class="form-control" rows="2">{{ old('business_address', $owner->address) }}</textarea>
@@ -78,7 +82,7 @@
             <!-- STEP 2: Turf Details -->
             <div class="wizard-panel">
                 <h5 class="mb-3"><i class="bi bi-geo-alt text-success me-2"></i>Step 2: Turf Venue Information</h5>
-                <div class="row g-3 small">
+                <div class="row g-3 small" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Turf Name *</label>
                         <input type="text" name="name" class="form-control" value="{{ old('name', $turf->name) }}" placeholder="e.g. Bopal Pro Cricket Ground" data-step-required required>
@@ -95,14 +99,19 @@
                         <label class="form-label fw-semibold">Player Capacity *</label>
                         <input type="number" name="capacity" class="form-control" value="{{ old('capacity', $turf->capacity ?? 18) }}" min="2" max="200" required>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">City *</label>
-                        <input type="text" name="city" class="form-control" value="{{ old('city', $turf->city ?? $owner->city) }}" data-step-required>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">State</label>
-                        <input type="text" name="state" class="form-control" value="{{ old('state', $turf->state ?? $owner->state) }}">
-                    </div>
+                    @include('partials.location-fields', [
+                        'withGroupWrapper' => false,
+                        'stateName' => 'state',
+                        'cityName' => 'city',
+                        'stateId' => 'wizard_turf_state',
+                        'cityId' => 'wizard_turf_city',
+                        'stateValue' => old('state', $turf->state ?? $owner->state),
+                        'cityValue' => old('city', $turf->city ?? $owner->city),
+                        'cityStepRequired' => true,
+                        'labelClass' => 'form-label fw-semibold',
+                        'stateColClass' => 'col-md-4',
+                        'cityColClass' => 'col-md-4',
+                    ])
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">Pincode</label>
                         <input type="text" name="pincode" class="form-control" value="{{ old('pincode', $turf->pincode) }}">

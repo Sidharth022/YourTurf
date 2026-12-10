@@ -53,13 +53,19 @@
                             <label class="form-label fw-semibold">Phone *</label>
                             <input type="text" name="phone" class="form-control" value="{{ old('phone', $owner->phone) }}" required>
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">City</label>
-                            <input type="text" name="city" class="form-control" value="{{ old('city', $owner->city) }}">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">State</label>
-                            <input type="text" name="state" class="form-control" value="{{ old('state', $owner->state) }}">
+                        <div class="col-md-8" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
+                            <div class="row g-3">
+                                @include('partials.location-fields', [
+                                    'withGroupWrapper' => false,
+                                    'stateName' => 'state',
+                                    'cityName' => 'city',
+                                    'stateValue' => old('state', $owner->state),
+                                    'cityValue' => old('city', $owner->city),
+                                    'labelClass' => 'form-label fw-semibold',
+                                    'stateColClass' => 'col-md-6',
+                                    'cityColClass' => 'col-md-6',
+                                ])
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">GST Number</label>

@@ -39,19 +39,21 @@
             @if ($user->owner || old('role', $user->role) === 'owner')
                 <div class="bg-light border rounded-3 p-3 mb-3">
                     <h6 class="fw-bold small text-success mb-2">Owner Business Details</h6>
-                    <div class="row g-2">
+                    <div class="row g-2" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
                         <div class="col-md-12">
                             <label class="form-label small fw-semibold">Business Name</label>
                             <input type="text" name="business_name" value="{{ old('business_name', $user->owner?->business_name) }}" class="form-control">
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">City</label>
-                            <input type="text" name="city" value="{{ old('city', $user->owner?->city) }}" class="form-control">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">State</label>
-                            <input type="text" name="state" value="{{ old('state', $user->owner?->state) }}" class="form-control">
-                        </div>
+                        @include('partials.location-fields', [
+                            'withGroupWrapper' => false,
+                            'stateName' => 'state',
+                            'cityName' => 'city',
+                            'stateValue' => old('state', $user->owner?->state),
+                            'cityValue' => old('city', $user->owner?->city),
+                            'labelClass' => 'form-label small fw-semibold',
+                            'stateColClass' => 'col-md-6',
+                            'cityColClass' => 'col-md-6',
+                        ])
                     </div>
                 </div>
             @endif

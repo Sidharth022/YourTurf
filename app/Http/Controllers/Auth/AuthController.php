@@ -106,6 +106,7 @@ class AuthController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
             'account_type' => ['required', 'in:customer,owner'],
             'business_name' => ['required_if:account_type,owner', 'nullable', 'string', 'max:255'],
+            'state' => ['nullable', 'string', 'max:100'],
             'city' => ['nullable', 'string', 'max:100'],
             'plan_id' => ['nullable', 'exists:plans,id'],
             'billing_cycle' => ['nullable', 'in:monthly,yearly'],
@@ -151,6 +152,7 @@ class AuthController extends Controller
                         'slug' => $slug,
                         'email' => $user->email,
                         'phone' => $user->phone,
+                        'state' => $validated['state'] ?? null,
                         'city' => $validated['city'] ?? null,
                         'status' => 'pending',
                     ]);
@@ -159,6 +161,7 @@ class AuthController extends Controller
                         'business_name' => $validated['business_name'],
                         'email' => $user->email,
                         'phone' => $user->phone,
+                        'state' => $validated['state'] ?? $owner->state,
                         'city' => $validated['city'] ?? $owner->city,
                     ]);
                 }

@@ -14,6 +14,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\OtpVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegistrationPaymentController;
+use App\Http\Controllers\LocationController;
 use App\Http\Controllers\Customer\BookingController as CustomerBookingController;
 use App\Http\Controllers\Customer\DashboardController as CustomerDashboardController;
 use App\Http\Controllers\Customer\FavouriteController as CustomerFavouriteController;
@@ -47,6 +48,8 @@ use Illuminate\Support\Facades\Route;
 Route::post('/webhooks/razorpay', [RazorpayWebhookController::class, 'handle'])->name('webhooks.razorpay');
 
 // Public Website Routes
+Route::get('/locations/states', [LocationController::class, 'states'])->name('locations.states');
+Route::get('/locations/cities', [LocationController::class, 'cities'])->name('locations.cities');
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/turfs', [HomeController::class, 'turfs'])->name('turfs.index');
 Route::get('/turfs/{turf:slug}', [HomeController::class, 'showTurf'])->name('turfs.show');

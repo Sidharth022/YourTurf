@@ -8,6 +8,7 @@ use App\Models\PaymentGatewaySetting;
 use App\Models\Plan;
 use App\Models\Turf;
 use App\Models\TurfInquiry;
+use App\Services\LocationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,7 +16,7 @@ use Illuminate\View\View;
 
 class HomeController extends Controller
 {
-    public function index(): View
+    public function index(LocationService $locations): View
     {
         $featuredTurfs = Turf::query()
             ->where('status', 'approved')
@@ -25,11 +26,18 @@ class HomeController extends Controller
             ->take(6)
             ->get();
 
-        $cities = Turf::where('status', 'approved')
+        $dbCities = Turf::where('status', 'approved')
             ->whereNotNull('city')
             ->distinct()
-            ->orderBy('city')
             ->pluck('city');
+
+        $cities = collect($locations->cityNames(null))
+            ->merge($dbCities)
+            ->map(fn ($city) => trim((string) $city))
+            ->filter()
+            ->unique()
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
 
         $favouriteIds = Auth::check() && Auth::user()->isCustomer()
             ? Auth::user()->favouriteTurfs()->pluck('turfs.id')->all()
@@ -54,7 +62,7 @@ class HomeController extends Controller
         ));
     }
 
-    public function turfs(Request $request): View
+    public function turfs(Request $request, LocationService $locations): View
     {
         $query = Turf::query()
             ->where('status', 'approved')
@@ -65,10 +73,15 @@ class HomeController extends Controller
             $qText = trim($request->string('q')->toString());
             $query->where(function ($sub) use ($qText) {
                 $sub->where('name', 'like', "%{$qText}%")
+                    ->orWhere('state', 'like', "%{$qText}%")
                     ->orWhere('city', 'like', "%{$qText}%")
                     ->orWhere('address', 'like', "%{$qText}%")
                     ->orWhere('tagline', 'like', "%{$qText}%");
             });
+        }
+
+        if ($request->filled('state') && $request->state !== 'all') {
+            $query->where('state', $request->state);
         }
 
         if ($request->filled('city') && $request->city !== 'all') {
@@ -97,12 +110,20 @@ class HomeController extends Controller
         };
 
         $turfs = $query->paginate(9)->withQueryString();
-        $cities = Turf::where('status', 'approved')->whereNotNull('city')->distinct()->orderBy('city')->pluck('city');
+        $dbCities = Turf::where('status', 'approved')->whereNotNull('city')->distinct()->pluck('city');
+        $selectedState = $request->filled('state') && $request->state !== 'all' ? $request->string('state')->toString() : null;
+        $cities = collect($locations->cityNames($selectedState))
+            ->merge($selectedState ? [] : $dbCities)
+            ->map(fn ($city) => trim((string) $city))
+            ->filter()
+            ->unique()
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
         $favouriteIds = Auth::check() && Auth::user()->isCustomer()
             ? Auth::user()->favouriteTurfs()->pluck('turfs.id')->all()
             : [];
 
-        return view('frontend.turfs', compact('turfs', 'cities', 'favouriteIds'));
+        return view('frontend.turfs', compact('turfs', 'cities', 'dbCities', 'favouriteIds'));
     }
 
     public function showTurf(Turf $turf): View

@@ -18,7 +18,7 @@
             <div class="row g-4">
                 <!-- Left Filter Sidebar -->
                 <aside class="col-lg-3">
-                    <form method="GET" action="{{ route('turfs.index') }}" class="card filter-sidebar p-3">
+                    <form method="GET" action="{{ route('turfs.index') }}" class="card filter-sidebar p-3" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <h6 class="mb-0 fw-semibold">Filters</h6>
                             <a href="{{ route('turfs.index') }}" class="small">Reset</a>
@@ -29,15 +29,25 @@
                             <input type="text" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Name, area, city...">
                         </div>
 
-                        <div class="mb-3">
-                            <label class="form-label">City</label>
-                            <select name="city" class="form-select form-select-sm">
-                                <option value="all">All Cities</option>
-                                @foreach ($cities as $city)
-                                    <option value="{{ $city }}" @selected(request('city') === $city)>{{ $city }}</option>
-                                @endforeach
-                            </select>
-                        </div>
+                        @include('partials.location-fields', [
+                            'withGroupWrapper' => false,
+                            'stateName' => 'state',
+                            'cityName' => 'city',
+                            'stateId' => 'filter_state',
+                            'cityId' => 'filter_city',
+                            'stateValue' => request('state', 'all'),
+                            'cityValue' => request('city', 'all'),
+                            'stateEmptyValue' => 'all',
+                            'cityEmptyValue' => 'all',
+                            'stateEmptyLabel' => 'All States',
+                            'cityEmptyLabel' => 'All Cities',
+                            'allCitiesWhenEmpty' => true,
+                            'extraCities' => $dbCities ?? [],
+                            'labelClass' => 'form-label',
+                            'selectSize' => 'form-select-sm',
+                            'stateColClass' => 'mb-3',
+                            'cityColClass' => 'mb-3',
+                        ])
 
                         <div class="mb-3">
                             <label class="form-label">Sport</label>

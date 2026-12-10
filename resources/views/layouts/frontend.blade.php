@@ -4,6 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="yt-locations-states-url" content="{{ route('locations.states') }}">
+    <meta name="yt-locations-cities-url" content="{{ route('locations.cities') }}">
     <title>@yield('title', setting('site_name', 'YourTurf')) - Sports Venue Platform</title>
     @stack('meta')
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -88,6 +90,7 @@
     <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="{{ asset('assets/js/main.js') }}"></script>
+    <script src="{{ asset('assets/js/location-picker.js') }}"></script>
     @stack('scripts')
 </body>
 </html>

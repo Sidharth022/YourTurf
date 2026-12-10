@@ -147,13 +147,23 @@
                             </select>
                         </div>
                         <div class="mb-2 d-none" id="modalOwnerFields">
-                            <div class="row g-2">
+                            <div class="row g-2" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
                                 <div class="col-12">
                                     <label class="form-label fw-semibold">Business / Turf Brand Name *</label>
                                     <input type="text" name="business_name" id="modalBusinessName" class="form-control" placeholder="e.g. Apex 7v7 Football Turf">
                                 </div>
-                                <div class="col-6"><label class="form-label fw-semibold">City</label><input type="text" name="city" class="form-control"></div>
-                                <div class="col-6"><label class="form-label fw-semibold">State</label><input type="text" name="state" class="form-control"></div>
+                                @include('partials.location-fields', [
+                                    'withGroupWrapper' => false,
+                                    'stateName' => 'state',
+                                    'cityName' => 'city',
+                                    'stateId' => 'modal_owner_state',
+                                    'cityId' => 'modal_owner_city',
+                                    'stateValue' => old('state', 'Gujarat'),
+                                    'cityValue' => old('city', 'Ahmedabad'),
+                                    'labelClass' => 'form-label fw-semibold',
+                                    'stateColClass' => 'col-6',
+                                    'cityColClass' => 'col-6',
+                                ])
                             </div>
                         </div>
                         <div class="row g-2 mb-2">

@@ -42,4 +42,15 @@ return [
         'mode' => env('RAZORPAY_MODE', 'test'),
     ],
 
+    'location' => [
+        'provider' => env('LOCATION_API_PROVIDER', 'builtin'), // builtin | countrystatecity | countriesnow | custom
+        'api_key' => env('LOCATION_API_KEY', ''),
+        'api_header' => env('LOCATION_API_HEADER', 'X-CSCAPI-KEY'),
+        'states_url' => env('LOCATION_STATES_URL', ''),
+        'cities_url' => env('LOCATION_CITIES_URL', ''),
+        'country_code' => env('LOCATION_COUNTRY_CODE', 'IN'),
+        'country_name' => env('LOCATION_COUNTRY_NAME', 'India'),
+        'cache_hours' => (int) env('LOCATION_CACHE_HOURS', 24),
+    ],
+
 ];

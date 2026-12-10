@@ -4,17 +4,19 @@ namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Owner\StoreGroundRequest;
+use App\Http\Requests\Owner\UpdateTurfCustomizationRequest;
 use App\Models\Ground;
 use App\Models\Turf;
 use App\Services\Booking\SlotAvailabilityService;
 use App\Traits\HandlesOwnerContext;
+use App\Traits\HandlesTurfCustomization;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class TurfController extends Controller
 {
-    use HandlesOwnerContext;
+    use HandlesOwnerContext, HandlesTurfCustomization;
 
     public function __construct(protected SlotAvailabilityService $availability) {}
 
@@ -56,6 +58,7 @@ class TurfController extends Controller
             'services' => fn ($q) => $q->latest('id'),
             'categories',
             'pricingRules',
+            'inquiries' => fn ($q) => $q->latest('id')->take(10),
         ]);
 
         $groundCount = $owner->grounds()->count();
@@ -164,5 +167,69 @@ class TurfController extends Controller
         activity_log('ground.deleted', "Deleted ground {$name}", $ground);
 
         return back()->with('success', "Ground '{$name}' deleted.");
+    }
+
+    public function editCustomization(Turf $turf): View
+    {
+        $this->authorizeOwnerRecord($turf);
+        $owner = $this->owner();
+        $turf->load(['inquiries' => fn ($q) => $q->latest('id')->take(10)]);
+
+        return view('owner.turfs.customize', compact('owner', 'turf'));
+    }
+
+    public function updateCustomization(UpdateTurfCustomizationRequest $request, Turf $turf): RedirectResponse
+    {
+        $this->authorizeOwnerRecord($turf);
+        $validated = $request->validated();
+
+        $attributes = $this->buildCustomizationAttributes($request, $validated, $turf);
+        if (array_key_exists('map_link', $validated)) {
+            $attributes['map_link'] = $validated['map_link'];
+        }
+
+        $turf->update($attributes);
+
+        activity_log('turf.customization_updated', "Updated page customization for {$turf->name}", $turf);
+
+        return redirect()
+            ->route('owner.turfs.customize', $turf)
+            ->with('success', "Page customization saved for '{$turf->name}'.");
+    }
+
+    public function updatePaymentRules(Request $request, Turf $turf): RedirectResponse
+    {
+        $this->authorizeOwnerRecord($turf);
+
+        $validated = $request->validate([
+            'advance_percent' => ['required', 'integer', 'min:0', 'max:100'],
+            'on_arrival_min_percent' => ['required', 'integer', 'min:0', 'max:100'],
+            'online_payment_enabled' => ['nullable', 'boolean'],
+            'offline_payment_enabled' => ['nullable', 'boolean'],
+        ]);
+
+        $onlineEnabled = $request->has('online_payment_enabled') ? $request->boolean('online_payment_enabled') : true;
+        $offlineEnabled = $request->has('offline_payment_enabled') ? $request->boolean('offline_payment_enabled') : false;
+
+        if (! $onlineEnabled && ! $offlineEnabled) {
+            return back()->withErrors(['online_payment_enabled' => 'Enable at least one payment mode (Online or Pay on Arrival).']);
+        }
+
+        $turf->update([
+            'advance_percent' => (int) $validated['advance_percent'],
+            'on_arrival_min_percent' => (int) $validated['on_arrival_min_percent'],
+            'online_payment_enabled' => $onlineEnabled,
+            'offline_payment_enabled' => $offlineEnabled,
+        ]);
+
+        activity_log(
+            'turf.payment_rules_updated',
+            "Updated payment rules for {$turf->name} (Advance {$turf->advance_percent}%, On-Arrival Deposit {$turf->on_arrival_min_percent}%)",
+            $turf
+        );
+
+        return redirect()
+            ->route('owner.turfs.show', $turf)
+            ->with('success', "Payment rules saved! On-arrival minimum deposit set to {$turf->on_arrival_min_percent}%.");
     }
 }

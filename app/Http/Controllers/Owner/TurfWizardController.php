@@ -8,13 +8,14 @@ use App\Models\Ground;
 use App\Models\Turf;
 use App\Models\TurfCategory;
 use App\Traits\HandlesOwnerContext;
+use App\Traits\HandlesTurfCustomization;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class TurfWizardController extends Controller
 {
-    use HandlesOwnerContext;
+    use HandlesOwnerContext, HandlesTurfCustomization;
 
     public function create(): View|RedirectResponse
     {
@@ -41,6 +42,7 @@ class TurfWizardController extends Controller
             'special_discount_percent' => 10,
             'special_offer_rule' => '10% off on morning bookings between 06:00 and 10:00',
             'advance_percent' => 50,
+            'on_arrival_min_percent' => 10,
             'cancellation_hours' => 4,
             'max_advance_days' => 30,
             'min_slots' => 1,
@@ -50,6 +52,8 @@ class TurfWizardController extends Controller
             'auto_confirm' => true,
             'online_payment_enabled' => true,
             'offline_payment_enabled' => true,
+            'primary_color' => '#0F7B56',
+            'secondary_color' => '#0D1912',
             'wizard_step' => 1,
         ]);
 
@@ -139,7 +143,9 @@ class TurfWizardController extends Controller
                 }
             }
 
-            $attributes = [
+            $customizationAttributes = $this->buildCustomizationAttributes($request, $validated, $turf);
+
+            $attributes = array_merge([
                 'owner_id' => $owner->id,
                 'name' => $validated['name'],
                 'tagline' => $validated['tagline'] ?? null,
@@ -165,6 +171,7 @@ class TurfWizardController extends Controller
                 'special_discount_percent' => $validated['special_discount_percent'] ?? 0,
                 'special_offer_rule' => $validated['special_offer_rule'] ?? null,
                 'advance_percent' => $validated['advance_percent'] ?? 50,
+                'on_arrival_min_percent' => (int) ($validated['on_arrival_min_percent'] ?? ($turf?->on_arrival_min_percent ?? 10)),
                 'cancellation_hours' => $validated['cancellation_hours'] ?? 4,
                 'max_advance_days' => $validated['max_advance_days'] ?? 30,
                 'min_slots' => $minSlots,
@@ -179,7 +186,7 @@ class TurfWizardController extends Controller
                 'wizard_step' => (int) ($validated['wizard_step'] ?? ($isDraft ? 1 : 6)),
                 'is_draft' => $isDraft,
                 'status' => $status,
-            ];
+            ], $customizationAttributes);
 
             if (! $turf) {
                 $attributes['slug'] = $this->generateUniqueSlug(Turf::class, $validated['name'], null, null, true);

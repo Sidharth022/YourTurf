@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="stressBg" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBF7F4"/>
+      <stop offset="100%" stop-color="#F4EEE8"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#1E1B18" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Warm Stressed Studio Backdrop -->
+  <rect width="800" height="450" fill="url(#stressBg)"/>
+  <circle cx="670" cy="70" r="140" fill="#FDE8E8" opacity="0.55"/>
+  <circle cx="130" cy="390" r="120" fill="#FEF3C7" opacity="0.55"/>
+
+  <!-- Wooden Desk Surface -->
+  <rect x="60" y="348" width="680" height="22" rx="11" fill="#D6C2AD"/>
+  <rect x="90" y="370" width="620" height="80" fill="#E9DDD0" opacity="0.45"/>
+
+  <!-- Messy Paper Register & Receipts on Left Desk -->
+  <g transform="rotate(-7 155 320)" filter="url(#cardShadow)">
+    <rect x="105" y="290" width="120" height="72" rx="8" fill="#FFFFFF" stroke="#E2D7CD" stroke-width="1.5"/>
+    <line x1="120" y1="310" x2="205" y2="310" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round"/>
+    <line x1="120" y1="324" x2="185" y2="324" stroke="#F87171" stroke-width="3" stroke-linecap="round"/>
+    <line x1="120" y1="338" x2="195" y2="338" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- Laptop Stalled / Error Screen -->
+  <g filter="url(#cardShadow)">
+    <rect x="292" y="232" width="216" height="122" rx="10" fill="#1F2937"/>
+    <rect x="302" y="242" width="196" height="102" rx="5" fill="#FFFFFF"/>
+    <rect x="268" y="348" width="264" height="10" rx="5" fill="#6B7280"/>
+    <!-- Error screen bars -->
+    <rect x="316" y="256" width="84" height="10" rx="5" fill="#FEE2E2"/>
+    <rect x="316" y="274" width="160" height="8" rx="4" fill="#F1F5F9"/>
+    <rect x="316" y="288" width="132" height="8" rx="4" fill="#F1F5F9"/>
+    <rect x="316" y="308" width="102" height="22" rx="6" fill="#EF4444" opacity="0.14"/>
+    <text x="326" y="323" font-family="'Poppins', sans-serif" font-size="10" font-weight="600" fill="#B91C1C">Site Down / Wait Dev</text>
+  </g>
+
+  <!-- Frustrated Indian Turf Owner Character Seated -->
+  <g>
+    <!-- Chair Back -->
+    <rect x="352" y="138" width="96" height="110" rx="18" fill="#334155"/>
+    <!-- Shoulders / Shirt -->
+    <path d="M335 288 C335 232 465 232 465 288 L452 348 L348 348 Z" fill="#475569"/>
+    <path d="M384 242 L400 264 L416 242" fill="#FFFFFF" opacity="0.85"/>
+    <!-- Neck & Head -->
+    <rect x="387" y="212" width="26" height="28" rx="10" fill="#D59B72"/>
+    <circle cx="400" cy="182" r="36" fill="#DFA77E"/>
+    <!-- Hair -->
+    <path d="M364 176 C364 146 392 138 416 144 C432 148 438 164 436 178 C430 162 414 156 398 158 C382 158 370 166 364 176 Z" fill="#1E293B"/>
+    <!-- Worried Eyebrows & Expression -->
+    <path d="M380 174 Q388 169 394 175" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M406 175 Q412 169 420 174" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="387" cy="182" r="2.6" fill="#1E293B"/>
+    <circle cx="413" cy="182" r="2.6" fill="#1E293B"/>
+    <path d="M391 198 Q400 192 409 198" stroke="#7C4D34" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- Hand Holding Forehead in Frustration -->
+    <path d="M342 268 C332 232 344 190 366 170 L376 178 C362 198 356 232 362 264 Z" fill="#DFA77E"/>
+  </g>
+
+  <!-- Stress Pill Card Top Left: Agency Bills & Delays -->
+  <g filter="url(#cardShadow)">
+    <rect x="52" y="54" width="232" height="106" rx="14" fill="#FFFFFF" stroke="#F1D5D5" stroke-width="1.5"/>
+    <circle cx="78" cy="82" r="14" fill="#FEE2E2"/>
+    <text x="78" y="87" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="14" font-weight="800" fill="#DC2626">₹</text>
+    <text x="102" y="80" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#111827">Agency Retainer Quote</text>
+    <text x="102" y="98" font-family="'Poppins', sans-serif" font-size="11" fill="#6B7280">Custom build: ₹1,20,000+</text>
+    <rect x="68" y="116" width="198" height="28" rx="8" fill="#FEF2F2"/>
+    <text x="80" y="134" font-family="'Poppins', sans-serif" font-size="11" font-weight="600" fill="#B91C1C">"2 weeks more for pricing change"</text>
+  </g>
+
+  <!-- Stress Pill Card Top Right: Double Booking & WhatsApp Chaos -->
+  <g filter="url(#cardShadow)">
+    <rect x="514" y="64" width="234" height="114" rx="14" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1.5"/>
+    <rect x="530" y="80" width="96" height="22" rx="11" fill="#FEF3C7"/>
+    <text x="541" y="95" font-family="'Poppins', sans-serif" font-size="10.5" font-weight="600" fill="#92400E">14 Missed Calls</text>
+    <text x="530" y="124" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#111827">6:00 PM Double Booked</text>
+    <text x="530" y="143" font-family="'Poppins', sans-serif" font-size="11" fill="#6B7280">Two teams arrived on WhatsApp</text>
+    <text x="530" y="160" font-family="'Poppins', sans-serif" font-size="11" fill="#B45309">No upfront deposit taken</text>
+  </g>
+
+  <!-- Bottom Right Notification Card: Lost Enquiry -->
+  <g filter="url(#cardShadow)">
+    <rect x="548" y="232" width="198" height="72" rx="12" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.5"/>
+    <circle cx="572" cy="256" r="8" fill="#EF4444"/>
+    <text x="588" y="260" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#111827">Lost Tournament Lead</text>
+    <text x="564" y="284" font-family="'Poppins', sans-serif" font-size="10.5" fill="#6B7280">Enquiry lost inside old chats</text>
+  </g>
+</svg>

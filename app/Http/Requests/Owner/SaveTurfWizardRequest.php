@@ -15,7 +15,7 @@ class SaveTurfWizardRequest extends FormRequest
     {
         $isSubmit = $this->input('save_action', 'submit') === 'submit';
 
-        return [
+        return array_merge([
             'save_action' => ['nullable', 'in:draft,submit'],
             'wizard_step' => ['nullable', 'integer', 'min:1', 'max:6'],
 
@@ -62,7 +62,8 @@ class SaveTurfWizardRequest extends FormRequest
             'special_offer_rule' => ['nullable', 'string', 'max:255'],
 
             // Step 5: Booking & Cancellation Rules
-            'advance_percent' => ['nullable', 'integer', 'in:0,25,50,100'],
+            'advance_percent' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'on_arrival_min_percent' => ['nullable', 'integer', 'min:0', 'max:100'],
             'cancellation_hours' => ['nullable', 'integer', 'min:0', 'max:168'],
             'max_advance_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'min_slots' => ['nullable', 'integer', 'min:1', 'max:12'],
@@ -74,6 +75,6 @@ class SaveTurfWizardRequest extends FormRequest
             'cancellation_policy' => ['nullable', 'string', 'max:3000'],
             'online_payment_enabled' => ['nullable', 'boolean'],
             'offline_payment_enabled' => ['nullable', 'boolean'],
-        ];
+        ], UpdateTurfCustomizationRequest::customizationRules());
     }
 }

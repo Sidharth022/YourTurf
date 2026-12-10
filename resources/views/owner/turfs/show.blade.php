@@ -15,6 +15,12 @@
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('turfs.show', $turf) }}" target="_blank" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Preview Microsite
+            </a>
+            <a href="{{ route('owner.turfs.customize', $turf) }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-palette me-1"></i>Page Customization
+            </a>
             <a href="{{ route('owner.bookings.create', ['turf_id' => $turf->id]) }}" class="btn btn-outline-success btn-sm">
                 <i class="bi bi-calendar-plus me-1"></i>Walk-in Booking
             </a>
@@ -35,7 +41,12 @@
     <div class="row g-4 mb-4">
         <div class="col-lg-5">
             <div class="card h-100">
-                <div class="card-header"><i class="bi bi-info-circle text-success me-2"></i>Venue Booking Configuration</div>
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-info-circle text-success me-2"></i>Venue Booking Configuration</span>
+                    <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#paymentRulesModal">
+                        <i class="bi bi-percent me-1"></i>Edit Payment %
+                    </button>
+                </div>
                 <div class="card-body small d-grid gap-2">
                     <div class="d-flex justify-content-between"><span class="text-muted">Ground Type:</span><strong>{{ $turf->ground_type }} ({{ $turf->capacity }} players)</strong></div>
                     <div class="d-flex justify-content-between"><span class="text-muted">Configured Slot Duration:</span><strong class="text-success">{{ $turf->slotDurationLabel() }}</strong></div>
@@ -44,7 +55,13 @@
                     <div class="d-flex justify-content-between"><span class="text-muted">Base Rate (per 30m unit):</span><strong>₹{{ number_format((float) $turf->base_rate_30min, 0) }}</strong></div>
                     <div class="d-flex justify-content-between"><span class="text-muted">Peak Rate ({{ sprintf('%02d:00–%02d:00', $turf->peak_start_hour, $turf->peak_end_hour) }}):</span><strong>₹{{ number_format((float) $turf->peak_rate_30min, 0) }}</strong></div>
                     <div class="d-flex justify-content-between"><span class="text-muted">Weekend Rate:</span><strong>₹{{ number_format((float) $turf->weekend_rate_30min, 0) }}</strong></div>
-                    <div class="d-flex justify-content-between"><span class="text-muted">Advance Payment:</span><strong>{{ $turf->advance_percent }}%</strong></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Default Advance Payment:</span><strong>{{ $turf->advance_percent }}%</strong></div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">On-Arrival Min Deposit:</span>
+                        <strong class="{{ $turf->onArrivalMinPercent() > 0 ? 'text-success' : '' }}">
+                            {{ $turf->onArrivalMinPercent() }}% {{ $turf->onArrivalMinPercent() > 0 ? '(Required online before booking)' : '(Optional / ₹0 upfront)' }}
+                        </strong>
+                    </div>
                     <div class="d-flex justify-content-between"><span class="text-muted">Cancellation Cutoff:</span><strong>{{ $turf->cancellation_hours }} hours</strong></div>
                     <div class="d-flex justify-content-between"><span class="text-muted">Confirmation Mode:</span><strong>{{ $turf->auto_confirm ? 'Auto-Confirm' : 'Manual Approval' }}</strong></div>
                     @if ($turf->categories->isNotEmpty())
@@ -206,6 +223,34 @@
         </div>
     </div>
 
+    <!-- Microsite Brand Summary & Visitor Inquiries -->
+    <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-envelope-paper text-success me-2"></i>Microsite Contact Enquiries ({{ $turf->inquiries->count() }})</span>
+            <a href="{{ route('owner.turfs.customize', $turf) }}" class="btn btn-sm btn-outline-primary">Edit Page Customization</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-turfsaas mb-0 align-middle small">
+                <thead><tr><th>Visitor</th><th>Contact</th><th>Message</th><th>Received</th></tr></thead>
+                <tbody>
+                    @forelse ($turf->inquiries as $inq)
+                        <tr>
+                            <td class="fw-semibold">{{ $inq->name }}</td>
+                            <td>
+                                <div>{{ $inq->email }}</div>
+                                @if ($inq->phone)<small class="text-muted">{{ $inq->phone }}</small>@endif
+                            </td>
+                            <td>{{ \Illuminate\Support\Str::limit($inq->message, 90) }}</td>
+                            <td class="text-muted">{{ $inq->created_at?->format('d M Y H:i') }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="4" class="text-center py-3 text-muted">No microsite enquiries yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- Add Pricing Rule Modal -->
     <div class="modal fade" id="addPricingRuleModal" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
@@ -329,4 +374,57 @@
             </div>
         </div>
     @endforeach
+
+    <!-- Payment Percentage Rules Modal -->
+    <div class="modal fade" id="paymentRulesModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Booking Payment &amp; On-Arrival % Rules</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" action="{{ route('owner.turfs.payment-rules.update', $turf) }}">
+                    @csrf
+                    @method('PATCH')
+                    <div class="modal-body small row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Default Advance Payment (%)</label>
+                            <div class="input-group input-group-sm">
+                                <input type="number" name="advance_percent" min="0" max="100" class="form-control" value="{{ (int) $turf->advance_percent }}" required>
+                                <span class="input-group-text">%</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">On-Arrival Min Deposit (%)</label>
+                            <div class="input-group input-group-sm">
+                                <input type="number" name="on_arrival_min_percent" min="0" max="100" class="form-control" value="{{ $turf->onArrivalMinPercent() }}" required>
+                                <span class="input-group-text">%</span>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="alert alert-light border mb-0">
+                                If <strong>On-Arrival Min Deposit</strong> is e.g. <strong>10%</strong>, customers choosing <em>Pay at Turf (Cash)</em> must pay 10% online first before the booking creates and locks the slots.
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <input type="hidden" name="online_payment_enabled" value="0">
+                            <input type="hidden" name="offline_payment_enabled" value="0">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" name="online_payment_enabled" value="1" id="modalOnlinePay" @checked($turf->online_payment_enabled)>
+                                <label class="form-check-label fw-semibold" for="modalOnlinePay">Allow Online Payment (UPI / Card / NetBanking)</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="offline_payment_enabled" value="1" id="modalOfflinePay" @checked($turf->offline_payment_enabled)>
+                                <label class="form-check-label fw-semibold" for="modalOfflinePay">Allow Pay on Arrival (Cash / Turf QR)</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm">Save Payment Rules</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 @endsection

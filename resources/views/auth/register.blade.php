@@ -10,18 +10,24 @@
         <p class="text-muted small mb-0">Select your account type to begin.</p>
     </div>
 
+    @php
+        $initialRole = old('account_type', request('account_type') === 'owner' ? 'owner' : 'customer');
+        $initialPlanId = old('plan_id', request('plan_id'));
+        $initialCycle = old('billing_cycle', in_array(request('billing_cycle'), ['monthly', 'yearly'], true) ? request('billing_cycle') : 'monthly');
+    @endphp
+
     <form action="{{ route('register.store') }}" method="POST" id="registerForm">
         @csrf
-        <input type="hidden" name="billing_cycle" value="monthly">
+        <input type="hidden" name="billing_cycle" value="{{ $initialCycle }}">
 
         <!-- Role Toggle -->
         <div class="btn-group w-100 mb-3" role="group" aria-label="Account Type">
-            <input type="radio" class="btn-check" name="account_type" id="typeCustomer" value="customer" {{ old('account_type', 'customer') === 'customer' ? 'checked' : '' }}>
+            <input type="radio" class="btn-check" name="account_type" id="typeCustomer" value="customer" {{ $initialRole === 'customer' ? 'checked' : '' }}>
             <label class="btn btn-outline-primary fw-semibold" for="typeCustomer">
                 <i class="bi bi-person me-1"></i> Customer <span class="badge bg-success ms-1">FREE ₹0</span>
             </label>
 
-            <input type="radio" class="btn-check" name="account_type" id="typeOwner" value="owner" {{ old('account_type') === 'owner' ? 'checked' : '' }}>
+            <input type="radio" class="btn-check" name="account_type" id="typeOwner" value="owner" {{ $initialRole === 'owner' ? 'checked' : '' }}>
             <label class="btn btn-outline-primary fw-semibold" for="typeOwner">
                 <i class="bi bi-shop me-1"></i> Turf Owner
             </label>
@@ -50,8 +56,8 @@
             <div class="d-grid gap-2 mb-3">
                 @foreach ($plans as $plan)
                     @php
-                        $isChecked = old('plan_id')
-                            ? (int) old('plan_id') === $plan->id
+                        $isChecked = $initialPlanId
+                            ? (int) $initialPlanId === $plan->id
                             : $loop->first;
                         $shortSummary = match ($plan->slug) {
                             'starter-base' => 'Turf listing & slot bookings',

@@ -37,6 +37,7 @@
         <form id="turfWizardForm"
               method="POST"
               action="{{ route('owner.turfs.wizard.save', $turf->exists ? $turf : null) }}"
+              enctype="multipart/form-data"
               data-initial-step="{{ old('wizard_step', $turf->wizard_step ?? 1) }}">
             @csrf
             <input type="hidden" name="wizard_step" id="wizardStepInput" value="{{ old('wizard_step', $turf->wizard_step ?? 1) }}">
@@ -159,6 +160,14 @@
                             @endforeach
                         </div>
                     </div>
+
+                    <div class="col-12 mt-3 pt-3 border-top">
+                        <h6 class="fw-bold mb-2">
+                            <i class="bi bi-palette text-success me-2"></i>Page Customization (Banner, Logo, Colors, Gallery &amp; Socials)
+                        </h6>
+                        <p class="small text-muted mb-3">Optional during initial registration — you can update these anytime from <strong>Page Customization</strong>.</p>
+                        @include('owner.turfs._customization_fields', ['turf' => $turf, 'owner' => $owner])
+                    </div>
                 </div>
             </div>
 
@@ -250,12 +259,20 @@
                     <div class="col-md-4"><label class="form-label fw-semibold">Payment Hold Timeout (Mins)</label><input type="number" name="hold_minutes" min="3" max="30" class="form-control" value="{{ old('hold_minutes', $turf->hold_minutes ?? 10) }}"></div>
 
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Advance Payment Required</label>
-                        <select name="advance_percent" class="form-select">
-                            @foreach ([0 => '0% (Pay at Turf)', 25 => '25% Advance', 50 => '50% Advance', 100 => '100% Full Online'] as $pct => $lbl)
-                                <option value="{{ $pct }}" @selected((int) old('advance_percent', $turf->advance_percent ?? 50) === $pct)>{{ $lbl }}</option>
-                            @endforeach
-                        </select>
+                        <label class="form-label fw-semibold">Default Advance Payment (%)</label>
+                        <div class="input-group">
+                            <input type="number" name="advance_percent" min="0" max="100" class="form-control" value="{{ old('advance_percent', $turf->advance_percent ?? 50) }}" placeholder="50">
+                            <span class="input-group-text">%</span>
+                        </div>
+                        <div class="form-text">Partial online advance option (0–100%, e.g. 25, 50, 100).</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">On-Arrival Min Deposit (%)</label>
+                        <div class="input-group">
+                            <input type="number" name="on_arrival_min_percent" min="0" max="100" class="form-control" value="{{ old('on_arrival_min_percent', $turf->on_arrival_min_percent ?? 10) }}" placeholder="10">
+                            <span class="input-group-text">%</span>
+                        </div>
+                        <div class="form-text">Mandatory online token % even when Pay at Turf is chosen (e.g. 10%). Set 0 for ₹0 upfront.</div>
                     </div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Cancellation Cutoff (Hours)</label><input type="number" name="cancellation_hours" class="form-control" value="{{ old('cancellation_hours', $turf->cancellation_hours ?? 4) }}"></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Max Advance Booking (Days)</label><input type="number" name="max_advance_days" class="form-control" value="{{ old('max_advance_days', $turf->max_advance_days ?? 30) }}"></div>

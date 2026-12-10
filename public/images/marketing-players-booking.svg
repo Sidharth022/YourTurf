@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="skyPitchBg" x1="0" y1="0" x2="0" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2FAF6"/>
+      <stop offset="60%" stop-color="#E6F7EE"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+    <filter id="playerShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#064E3B" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+
+  <!-- Bright Daylight Pitch Backdrop -->
+  <rect width="800" height="450" fill="url(#skyPitchBg)"/>
+
+  <!-- Stadium Netting & Pitch Horizon -->
+  <rect x="0" y="275" width="800" height="175" fill="#10B981" opacity="0.22"/>
+  <path d="M0 300 L800 300" stroke="#0F7B56" stroke-width="2" opacity="0.25"/>
+  <path d="M120 300 L40 450 M680 300 L760 450 M400 300 L400 450" stroke="#0F7B56" stroke-width="2" opacity="0.2"/>
+  <circle cx="400" cy="365" r="56" stroke="#FFFFFF" stroke-width="2.5" opacity="0.55"/>
+
+  <!-- Left Player Group (Friendly Squad on Pitch) -->
+  <g>
+    <!-- Player 1 (Left, Teal Jersey) -->
+    <circle cx="155" cy="188" r="28" fill="#DBA17A"/>
+    <path d="M128 182 C130 156 178 156 182 180 C172 170 144 170 128 182 Z" fill="#1E293B"/>
+    <path d="M116 286 C116 232 194 232 194 286 L186 385 L124 385 Z" fill="#0F7B56"/>
+    <path d="M144 258 Q155 266 166 258" stroke="#FFFFFF" stroke-width="3" opacity="0.6"/>
+    <circle cx="145" cy="186" r="2.2" fill="#1E293B"/>
+    <circle cx="165" cy="186" r="2.2" fill="#1E293B"/>
+    <path d="M148 198 Q155 204 162 198" stroke="#7C4D34" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Player 2 (Center, Navy Jersey Holding Phone) -->
+    <circle cx="268" cy="176" r="30" fill="#CE916B"/>
+    <path d="M238 172 C240 144 294 142 298 172 C286 158 256 158 238 172 Z" fill="#0F172A"/>
+    <path d="M225 280 C225 224 311 224 311 280 L300 392 L236 392 Z" fill="#1E293B"/>
+    <circle cx="257" cy="174" r="2.4" fill="#0F172A"/>
+    <circle cx="279" cy="174" r="2.4" fill="#0F172A"/>
+    <path d="M260 187 Q268 194 276 187" stroke="#7C4D34" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Smartphone Held -->
+    <rect x="285" y="250" width="44" height="72" rx="8" fill="#0F172A"/>
+    <rect x="289" y="255" width="36" height="62" rx="5" fill="#ECFDF5"/>
+    <circle cx="307" cy="282" r="10" fill="#10B981"/>
+    <path d="M302 282 L306 286 L313 278" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Player 3 (Right-Left Female/Teammate Emerald Accent) -->
+    <circle cx="364" cy="196" r="26" fill="#E3AD88"/>
+    <path d="M338 194 C338 164 388 164 390 194 C382 176 350 176 338 194 Z" fill="#1E293B"/>
+    <path d="M328 288 C328 238 400 238 400 288 L392 385 L336 385 Z" fill="#059669"/>
+    <circle cx="355" cy="194" r="2.1" fill="#1E293B"/>
+    <circle cx="373" cy="194" r="2.1" fill="#1E293B"/>
+    <path d="M358 205 Q364 210 370 205" stroke="#7C4D34" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Football on Pitch -->
+    <circle cx="204" cy="392" r="20" fill="#FFFFFF" stroke="#0F172A" stroke-width="2"/>
+    <polygon points="204,380 212,387 209,397 199,397 196,387" fill="#0F172A"/>
+  </g>
+
+  <!-- Right UI Showcase Card: Player Slot Booking Experience -->
+  <g filter="url(#playerShadow)">
+    <rect x="444" y="64" width="306" height="320" rx="18" fill="#FFFFFF" stroke="#D1E4DA" stroke-width="1.5"/>
+
+    <!-- Card Header -->
+    <text x="470" y="98" font-family="'Plus Jakarta Sans', sans-serif" font-size="14" font-weight="700" fill="#0D1912">Live Booking Summary</text>
+    <rect x="652" y="80" width="76" height="24" rx="12" fill="#ECFDF5"/>
+    <text x="690" y="96" text-anchor="middle" font-family="'Poppins', sans-serif" font-size="10.5" font-weight="600" fill="#0F7B56">Free ₹0</text>
+    <line x1="470" y1="116" x2="724" y2="116" stroke="#E5ECE8" stroke-width="1.2"/>
+
+    <!-- Selected Time Slots Row -->
+    <text x="470" y="140" font-family="'Poppins', sans-serif" font-size="11" font-weight="600" fill="#64786C">1. SELECTED CONTINUOUS SLOTS</text>
+    <rect x="470" y="152" width="122" height="38" rx="9" fill="#ECFDF5" stroke="#0F7B56" stroke-width="1.5"/>
+    <text x="531" y="175" text-anchor="middle" font-family="'Poppins', sans-serif" font-size="11" font-weight="600" fill="#065F46">18:00 – 18:30 ✓</text>
+
+    <rect x="602" y="152" width="122" height="38" rx="9" fill="#ECFDF5" stroke="#0F7B56" stroke-width="1.5"/>
+    <text x="663" y="175" text-anchor="middle" font-family="'Poppins', sans-serif" font-size="11" font-weight="600" fill="#065F46">18:30 – 19:00 ✓</text>
+
+    <!-- Transparent Breakdown -->
+    <text x="470" y="218" font-family="'Poppins', sans-serif" font-size="11" font-weight="600" fill="#64786C">2. TRANSPARENT RATE &amp; LOCK</text>
+    <rect x="470" y="228" width="254" height="74" rx="12" fill="#F7F9F8" stroke="#E5ECE8" stroke-width="1"/>
+    <text x="486" y="252" font-family="'Poppins', sans-serif" font-size="11.5" fill="#46574E">Duration: 1 Hour (2 Peak Slots)</text>
+    <text x="486" y="272" font-family="'Poppins', sans-serif" font-size="11.5" fill="#46574E">Pay Full / Advance / 10% Deposit</text>
+    <text x="486" y="292" font-family="'Poppins', sans-serif" font-size="11" font-weight="600" fill="#0F7B56">10-Min Hold Active During Checkout</text>
+
+    <!-- Confirm CTA Bar -->
+    <rect x="470" y="320" width="254" height="42" rx="10" fill="#0F7B56"/>
+    <text x="597" y="346" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Booking Confirmed &amp; Ready to Play</text>
+  </g>
+</svg>

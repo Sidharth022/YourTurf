@@ -50,6 +50,7 @@ Route::post('/webhooks/razorpay', [RazorpayWebhookController::class, 'handle'])-
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/turfs', [HomeController::class, 'turfs'])->name('turfs.index');
 Route::get('/turfs/{turf:slug}', [HomeController::class, 'showTurf'])->name('turfs.show');
+Route::post('/turfs/{turf:slug}/contact', [HomeController::class, 'submitContact'])->name('turfs.contact');
 Route::get('/turfs/{turf:slug}/book', [BookingFlowController::class, 'start'])->name('turfs.book');
 Route::get('/turfs/{turf:slug}/availability', [BookingFlowController::class, 'availability'])->name('turfs.availability');
 Route::middleware(['auth', 'role:customer'])->group(function () {
@@ -154,6 +155,9 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner', 'owner
     Route::get('/turf-wizard/{turf}', [OwnerTurfWizardController::class, 'edit'])->name('turfs.wizard.edit');
     Route::post('/turf-wizard/{turf?}', [OwnerTurfWizardController::class, 'save'])->name('turfs.wizard.save');
     Route::get('/turfs/{turf}', [OwnerTurfController::class, 'show'])->name('turfs.show');
+    Route::get('/turfs/{turf}/customize', [OwnerTurfController::class, 'editCustomization'])->name('turfs.customize');
+    Route::put('/turfs/{turf}/customize', [OwnerTurfController::class, 'updateCustomization'])->name('turfs.customize.update');
+    Route::patch('/turfs/{turf}/payment-rules', [OwnerTurfController::class, 'updatePaymentRules'])->name('turfs.payment-rules.update');
     Route::patch('/turfs/{turf}/toggle-status', [OwnerTurfController::class, 'toggleStatus'])->name('turfs.toggle-status');
     Route::delete('/turfs/{turf}', [OwnerTurfController::class, 'destroy'])->name('turfs.destroy');
     Route::post('/turfs/{turf}/grounds', [OwnerTurfController::class, 'storeGround'])->name('turfs.grounds.store');

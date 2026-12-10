@@ -1,0 +1,616 @@
+/* ==========================================================================
+   YourTurf Marketing Homepage Stylesheet (Light Editorial SaaS)
+   Preserves existing font families: Plus Jakarta Sans (H1-H3) & Poppins (H4+/Body)
+   ========================================================================== */
+
+.yt-home {
+    background-color: #FFFFFF;
+    color: #0D1912;
+}
+
+.yt-section {
+    padding: 5.5rem 0;
+}
+
+.yt-section--stone {
+    background-color: #F7F9F8;
+    border-top: 1px solid #E5ECE8;
+    border-bottom: 1px solid #E5ECE8;
+}
+
+.yt-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--yt-font-body);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #0F7B56;
+    margin-bottom: 0.85rem;
+}
+
+.yt-kicker::before {
+    content: "";
+    width: 18px;
+    height: 2px;
+    background: #0F7B56;
+    border-radius: 2px;
+}
+
+.yt-title-xl {
+    font-family: var(--yt-font-display);
+    font-size: clamp(2.15rem, 4.1vw, 3.25rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    color: #0D1912;
+}
+
+.yt-title-lg {
+    font-family: var(--yt-font-display);
+    font-size: clamp(1.65rem, 2.8vw, 2.3rem);
+    font-weight: 700;
+    line-height: 1.18;
+    letter-spacing: -0.025em;
+    color: #0D1912;
+}
+
+.yt-prose {
+    font-family: var(--yt-font-body);
+    font-size: 1.02rem;
+    line-height: 1.75;
+    color: #46574E;
+    max-width: 58ch;
+}
+
+.yt-prose-wide {
+    font-family: var(--yt-font-body);
+    font-size: 1.04rem;
+    line-height: 1.78;
+    color: #46574E;
+    max-width: 68ch;
+}
+
+/* Hero Area */
+.yt-landing-hero {
+    padding: 4.5rem 0 5rem;
+    background: linear-gradient(180deg, #F8FAF9 0%, #FFFFFF 100%);
+    border-bottom: 1px solid #E5ECE8;
+}
+
+.yt-search-bar {
+    background: #FFFFFF;
+    border: 1px solid #D5E0D9;
+    border-radius: 14px;
+    padding: 0.5rem;
+    box-shadow: 0 10px 28px -20px rgba(13, 25, 18, 0.25);
+}
+
+.yt-hero-visual {
+    position: relative;
+}
+
+.yt-hero-photo {
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid #E2E9E4;
+    aspect-ratio: 16 / 11;
+    background: #EEF3F0;
+    box-shadow: 0 24px 48px -32px rgba(13, 25, 18, 0.3);
+}
+
+.yt-hero-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.yt-hero-caption-strip {
+    margin-top: 1rem;
+    background: #FFFFFF;
+    border: 1px solid #E2E9E4;
+    border-radius: 14px;
+    padding: 1rem 1.25rem;
+}
+
+/* Editorial Comparison Table */
+.yt-compare-table {
+    background: #FFFFFF;
+    border: 1px solid #DFE7E2;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 12px 30px -24px rgba(13, 25, 18, 0.16);
+}
+
+.yt-compare-table th {
+    font-family: var(--yt-font-body);
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 1.05rem 1.25rem;
+    background: #F7F9F8;
+    border-bottom: 1px solid #E5ECE8;
+}
+
+.yt-compare-table td {
+    font-family: var(--yt-font-body);
+    font-size: 0.92rem;
+    line-height: 1.65;
+    padding: 1.05rem 1.25rem;
+    border-bottom: 1px solid #EFF3F0;
+    vertical-align: top;
+}
+
+.yt-compare-table tr:last-child td {
+    border-bottom: 0;
+}
+
+/* Audience Pill Tabs */
+.yt-audience-tabs {
+    display: inline-flex;
+    padding: 0.35rem;
+    border-radius: 12px;
+    background: #EEF2EF;
+    border: 1px solid #DFE7E2;
+    gap: 0.35rem;
+}
+
+.yt-audience-tab {
+    border: 0;
+    background: transparent;
+    color: #46574E;
+    font-family: var(--yt-font-body);
+    font-size: 0.92rem;
+    font-weight: 600;
+    padding: 0.65rem 1.25rem;
+    border-radius: 9px;
+    transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.yt-audience-tab.is-active {
+    background: #FFFFFF;
+    color: #0D1912;
+    box-shadow: 0 2px 8px rgba(13, 25, 18, 0.08);
+}
+
+/* Open Editorial Steps (Spacious — Not Tight Card Boxes) */
+.yt-flow-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2.25rem;
+    padding-top: 1.5rem;
+}
+
+.yt-flow-step {
+    border-top: 2px solid #DFE7E2;
+    padding-top: 1.35rem;
+}
+
+.yt-flow-step:hover {
+    border-top-color: #0F7B56;
+}
+
+.yt-flow-num {
+    font-family: var(--yt-font-display);
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #0F7B56;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.65rem;
+}
+
+@media (max-width: 991.98px) {
+    .yt-flow-row {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1.75rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .yt-flow-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Authentic Product Window Mockup Frame */
+.yt-mock-window {
+    background: #FFFFFF;
+    border: 1px solid #DCE5DF;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 24px 48px -32px rgba(13, 25, 18, 0.22);
+}
+
+.yt-mock-chrome {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1.15rem;
+    background: #F7F9F8;
+    border-bottom: 1px solid #E5ECE8;
+}
+
+.yt-mock-dots {
+    display: inline-flex;
+    gap: 6px;
+}
+
+.yt-mock-dots span {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #CBD6CF;
+}
+
+.yt-mock-url {
+    font-family: var(--yt-font-body);
+    font-size: 0.76rem;
+    color: #5A6B61;
+    background: #FFFFFF;
+    border: 1px solid #E2E9E4;
+    border-radius: 6px;
+    padding: 0.18rem 0.75rem;
+}
+
+.yt-mock-body {
+    padding: 1.4rem;
+}
+
+/* Interactive Demo Slot Chips */
+.yt-demo-slots {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.6rem;
+}
+
+.yt-demo-slot {
+    border: 1px solid #D9E4DD;
+    border-radius: 10px;
+    padding: 0.6rem 0.65rem;
+    background: #FFFFFF;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.yt-demo-slot:hover:not(:disabled) {
+    border-color: #0F7B56;
+    background: #F4FBF8;
+}
+
+.yt-demo-slot.is-selected {
+    border-color: #0F7B56;
+    background: #ECFDF5;
+    box-shadow: inset 0 0 0 1px #0F7B56;
+}
+
+.yt-demo-slot.is-booked {
+    background: #F9FAFB;
+    border-style: dashed;
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Mini Lead Pipeline Preview Columns */
+.yt-mini-kanban {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.85rem;
+}
+
+.yt-mini-col {
+    background: #F7F9F8;
+    border: 1px solid #E5ECE8;
+    border-radius: 12px;
+    padding: 0.85rem;
+}
+
+.yt-mini-card {
+    background: #FFFFFF;
+    border: 1px solid #E5ECE8;
+    border-radius: 9px;
+    padding: 0.7rem 0.75rem;
+    margin-top: 0.55rem;
+}
+
+@media (max-width: 575.98px) {
+    .yt-demo-slots {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .yt-mini-kanban {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Hairline Module Overview Grid (Spacious, Uncluttered) */
+.yt-module-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    column-gap: 3.5rem;
+    row-gap: 2.5rem;
+}
+
+.yt-module-item {
+    padding-top: 1.5rem;
+    border-top: 1px solid #DFE7E2;
+}
+
+.yt-module-item h4 {
+    font-size: 1.12rem;
+    font-weight: 600;
+    margin-bottom: 0.65rem;
+}
+
+.yt-module-item p {
+    font-size: 0.94rem;
+    line-height: 1.72;
+    color: #46574E;
+    margin-bottom: 0.75rem;
+}
+
+@media (max-width: 767.98px) {
+    .yt-section {
+        padding: 3.75rem 0;
+    }
+
+    .yt-module-grid {
+        grid-template-columns: 1fr;
+        gap: 2rem;
+    }
+}
+
+/* Pricing Cards & Comparison */
+.yt-plan-card {
+    background: #FFFFFF;
+    border: 1px solid #DCE5DF;
+    border-radius: 18px;
+    padding: 2rem;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.yt-plan-card--popular {
+    border-color: #0F7B56;
+    box-shadow: 0 22px 44px -30px rgba(15, 123, 86, 0.35);
+}
+
+.yt-plan-price {
+    font-family: var(--yt-font-display);
+    font-size: 2.35rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #0D1912;
+    line-height: 1;
+}
+
+.yt-checklist {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.7rem;
+}
+
+.yt-checklist li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: #314239;
+}
+
+.yt-checklist li i {
+    color: #0F7B56;
+    margin-top: 0.15rem;
+    flex-shrink: 0;
+}
+
+/* Clean Accordion FAQ */
+.yt-faq-item {
+    background: #FFFFFF;
+    border: 1px solid #E2E9E4;
+    border-radius: 12px !important;
+    margin-bottom: 0.85rem;
+    overflow: hidden;
+}
+
+.yt-faq-item .accordion-button {
+    font-family: var(--yt-font-body);
+    font-weight: 600;
+    font-size: 0.98rem;
+    color: #0D1912;
+    background: #FFFFFF;
+    box-shadow: none;
+    padding: 1.15rem 1.35rem;
+}
+
+.yt-faq-item .accordion-button:not(.collapsed) {
+    background: #F7F9F8;
+    color: #0F7B56;
+}
+
+.yt-faq-item .accordion-body {
+    font-size: 0.94rem;
+    line-height: 1.75;
+    color: #46574E;
+    padding: 0 1.35rem 1.25rem;
+    background: #F7F9F8;
+}
+
+/* Final CTA Frame */
+.yt-cta-band {
+    background: #F7F9F8;
+    border: 1px solid #DCE5DF;
+    border-radius: 20px;
+    padding: 3.25rem 2.5rem;
+}
+
+/* Emotional Storytelling Visual Frames */
+.yt-story-frame {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid #DCE5DF;
+    background: #FFFFFF;
+    box-shadow: 0 18px 38px -28px rgba(13, 25, 18, 0.22);
+}
+
+.yt-story-frame--stress {
+    border-color: #EED4CE;
+}
+
+.yt-story-frame--calm {
+    border-color: #BCE3D1;
+}
+
+.yt-story-media {
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #F4F7F5;
+    border-bottom: 1px solid #E5ECE8;
+}
+
+.yt-story-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.yt-story-body {
+    padding: 1.75rem;
+}
+
+.yt-story-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 1.05rem;
+}
+
+.yt-story-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding-bottom: 0.95rem;
+    border-bottom: 1px solid #EEF2EF;
+    font-family: var(--yt-font-body);
+    font-size: 0.94rem;
+    line-height: 1.68;
+    color: #3E5246;
+}
+
+.yt-story-list li:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.yt-story-list li i {
+    margin-top: 0.2rem;
+    flex-shrink: 0;
+}
+
+/* Flagship Why YourTurf Editorial Section */
+.yt-why-banner-photo {
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid #DCE5DF;
+    aspect-ratio: 16 / 8;
+    background: #EEF3F0;
+    box-shadow: 0 24px 52px -34px rgba(13, 25, 18, 0.28);
+}
+
+.yt-why-banner-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 25%;
+}
+
+.yt-why-chapter {
+    padding: 3.25rem 0;
+    border-top: 1px solid #DFE7E2;
+}
+
+.yt-why-sticky {
+    position: sticky;
+    top: 98px;
+}
+
+.yt-why-chapter-num {
+    font-family: var(--yt-font-display);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #0F7B56;
+    text-transform: uppercase;
+    margin-bottom: 0.65rem;
+}
+
+.yt-why-points {
+    display: grid;
+    gap: 1.75rem;
+}
+
+.yt-why-point {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.25rem;
+    padding-bottom: 1.75rem;
+    border-bottom: 1px solid #EAF0EC;
+}
+
+.yt-why-point:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.yt-why-num-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: #FFFFFF;
+    border: 1px solid #DCE5DF;
+    color: #0F7B56;
+    font-family: var(--yt-font-display);
+    font-weight: 700;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+.yt-why-point h4 {
+    font-family: var(--yt-font-body);
+    font-size: 1.06rem;
+    font-weight: 600;
+    color: #0D1912;
+    margin-bottom: 0.35rem;
+}
+
+.yt-why-point p {
+    font-family: var(--yt-font-body);
+    font-size: 0.94rem;
+    line-height: 1.72;
+    color: #46574E;
+    margin-bottom: 0;
+    max-width: 62ch;
+}
+
+@media (max-width: 991.98px) {
+    .yt-why-banner-photo {
+        aspect-ratio: 16 / 10;
+    }
+
+    .yt-why-sticky {
+        position: static;
+    }
+}
+
+

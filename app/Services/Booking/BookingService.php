@@ -432,7 +432,20 @@ class BookingService
                 ]);
             }
 
-            if (! $turf->online_payment_enabled) {
+            $onArrivalMinPct = $turf->onArrivalMinPercent();
+            $isOnArrivalDeposit = $paymentOption === 'offline_turf' && $onArrivalMinPct > 0;
+
+            if ($isOnArrivalDeposit) {
+                if (! $turf->offline_payment_enabled) {
+                    throw ValidationException::withMessages([
+                        'payment' => 'Pay-on-arrival is disabled for this venue.',
+                    ]);
+                }
+            } elseif ($paymentOption === 'offline_turf') {
+                throw ValidationException::withMessages([
+                    'payment' => 'Online payment is not required for 0% on-arrival bookings.',
+                ]);
+            } elseif (! $turf->online_payment_enabled) {
                 throw ValidationException::withMessages([
                     'payment' => 'Online payment is disabled for this venue.',
                 ]);
@@ -458,9 +471,16 @@ class BookingService
             }
 
             $total = (float) $booking->total_amount;
-            $advancePct = (int) ($turf->advance_percent ?: 100);
-            $isAdvance = $paymentOption === 'online_advance' && $advancePct > 0 && $advancePct < 100;
-            $chargeAmount = $isAdvance ? round($total * ($advancePct / 100), 2) : $total;
+            $advancePct = max(0, min(100, (int) ($turf->advance_percent ?? 0)));
+            if ($isOnArrivalDeposit) {
+                $isAdvance = $onArrivalMinPct < 100;
+                $chargeAmount = $isAdvance ? round($total * ($onArrivalMinPct / 100), 2) : $total;
+                $orderNote = "Pending {$onArrivalMinPct}% on-arrival token deposit Razorpay order";
+            } else {
+                $isAdvance = $paymentOption === 'online_advance' && $advancePct > 0 && $advancePct < 100;
+                $chargeAmount = $isAdvance ? round($total * ($advancePct / 100), 2) : $total;
+                $orderNote = $isAdvance ? "Pending {$advancePct}% Razorpay advance order" : 'Pending full Razorpay order';
+            }
 
             $order = $this->paymentService->createOrder($chargeAmount, $booking->booking_reference, [
                 'booking_id' => $booking->id,
@@ -486,7 +506,7 @@ class BookingService
                 'method' => in_array($method, ['razorpay_upi', 'razorpay_card', 'razorpay_netbanking'], true) ? $method : 'razorpay_upi',
                 'payment_kind' => $isAdvance ? 'advance' : 'full',
                 'status' => 'pending',
-                'notes' => $isAdvance ? "Pending {$advancePct}% Razorpay advance order" : 'Pending full Razorpay order',
+                'notes' => $orderNote,
             ]);
 
             return [
@@ -552,17 +572,33 @@ class BookingService
             }
 
             $total = (float) $booking->total_amount;
-            $isOffline = in_array($method, ['offline_cash', 'offline_upi', 'bank_transfer'], true)
-                || $paymentOption === 'offline_turf';
+            $onArrivalMinPct = $turf->onArrivalMinPercent();
+            $isOfflineOption = $paymentOption === 'offline_turf';
+            $isOfflineMethod = in_array($method, ['offline_cash', 'offline_upi', 'bank_transfer'], true);
+            $requiresOnArrivalDeposit = $isOfflineOption && $onArrivalMinPct > 0;
+            $isPureOffline = ($isOfflineOption || $isOfflineMethod) && ! $requiresOnArrivalDeposit;
 
-            if ($isOffline && ! $turf->offline_payment_enabled) {
+            if ($isOfflineOption && ! $turf->offline_payment_enabled) {
                 throw ValidationException::withMessages(['method' => 'Offline pay-at-turf is disabled for this venue.']);
             }
-            if (! $isOffline && ! $turf->online_payment_enabled) {
+            if ($isPureOffline && ! $turf->offline_payment_enabled) {
+                throw ValidationException::withMessages(['method' => 'Offline pay-at-turf is disabled for this venue.']);
+            }
+            if ($isPureOffline && $onArrivalMinPct > 0) {
+                throw ValidationException::withMessages([
+                    'payment' => "Pay-on-arrival requires paying {$onArrivalMinPct}% (₹" . number_format(round($total * ($onArrivalMinPct / 100), 2), 0) . ') online first before booking creation.',
+                ]);
+            }
+            if ($requiresOnArrivalDeposit && $isOfflineMethod) {
+                throw ValidationException::withMessages([
+                    'payment' => "Please pay the mandatory {$onArrivalMinPct}% on-arrival token deposit online via UPI, Card, or NetBanking.",
+                ]);
+            }
+            if (! $isOfflineOption && ! $isOfflineMethod && ! $turf->online_payment_enabled) {
                 throw ValidationException::withMessages(['method' => 'Online payment is disabled for this venue.']);
             }
 
-            if ($isOffline) {
+            if ($isPureOffline) {
                 $booking->update([
                     'payment_option' => 'offline_turf',
                     'payment_status' => 'pending',
@@ -578,21 +614,33 @@ class BookingService
                     'user_id' => $booking->user_id,
                     'payment_reference' => $this->nextPaymentReference(),
                     'amount' => $total,
-                    'method' => in_array($method, ['offline_cash', 'offline_upi', 'bank_transfer'], true) ? $method : 'offline_cash',
+                    'method' => $isOfflineMethod ? $method : 'offline_cash',
                     'payment_kind' => 'full',
                     'status' => 'pending',
                     'notes' => 'Pay at turf reception selected by customer',
                 ]);
             } else {
-                $advancePct = (int) ($turf->advance_percent ?: 100);
-                $isAdvance = $paymentOption === 'online_advance' && $advancePct > 0 && $advancePct < 100;
-                $chargeAmount = $isAdvance ? round($total * ($advancePct / 100), 2) : $total;
-                $balance = max(0, round($total - $chargeAmount, 2));
+                $advancePct = max(0, min(100, (int) ($turf->advance_percent ?? 0)));
+                if ($requiresOnArrivalDeposit) {
+                    $isAdvance = $onArrivalMinPct < 100;
+                    $chargeAmount = $isAdvance ? round($total * ($onArrivalMinPct / 100), 2) : $total;
+                    $balance = max(0, round($total - $chargeAmount, 2));
+                    $depositNote = "Online {$onArrivalMinPct}% on-arrival token deposit verified; ₹" . number_format($balance, 0) . ' payable at turf';
+                    $storedOption = 'offline_turf';
+                } else {
+                    $isAdvance = $paymentOption === 'online_advance' && $advancePct > 0 && $advancePct < 100;
+                    $chargeAmount = $isAdvance ? round($total * ($advancePct / 100), 2) : $total;
+                    $balance = max(0, round($total - $chargeAmount, 2));
+                    $depositNote = $isAdvance ? "Online {$advancePct}% advance verified via Razorpay" : 'Full online payment verified via Razorpay';
+                    $storedOption = $isAdvance ? 'online_advance' : 'online_full';
+                }
 
                 if ($this->paymentService->isLiveCheckoutConfigured()) {
                     if (empty($razorpayOrderId) || empty($razorpayPaymentId) || empty($razorpaySignature)) {
                         throw ValidationException::withMessages([
-                            'payment' => 'Please complete the Razorpay Checkout popup to confirm your online payment.',
+                            'payment' => $requiresOnArrivalDeposit
+                                ? "Complete the {$onArrivalMinPct}% Razorpay token deposit popup to create and lock your on-arrival booking."
+                                : 'Please complete the Razorpay Checkout popup to confirm your online payment.',
                         ]);
                     }
 
@@ -635,7 +683,7 @@ class BookingService
                         'status' => 'paid',
                         'paid_at' => now(),
                         'failure_reason' => null,
-                        'notes' => $isAdvance ? "Online {$advancePct}% advance verified via Razorpay" : 'Full online payment verified via Razorpay',
+                        'notes' => $depositNote,
                     ]);
                 } else {
                     $order = $this->paymentService->createOrder($chargeAmount, $booking->booking_reference, [
@@ -656,12 +704,14 @@ class BookingService
                         'payment_kind' => $isAdvance ? 'advance' : 'full',
                         'status' => 'paid',
                         'paid_at' => now(),
-                        'notes' => $isAdvance ? "Online {$advancePct}% advance payment" : 'Full online payment verified',
+                        'notes' => $requiresOnArrivalDeposit
+                            ? "Online {$onArrivalMinPct}% on-arrival token deposit payment"
+                            : ($isAdvance ? "Online {$advancePct}% advance payment" : 'Full online payment verified'),
                     ]);
                 }
 
                 $booking->update([
-                    'payment_option' => $isAdvance ? 'online_advance' : 'online_full',
+                    'payment_option' => $storedOption,
                     'payment_status' => $balance > 0 ? 'partially_paid' : 'paid',
                     'paid_amount' => $chargeAmount,
                     'balance_amount' => $balance,

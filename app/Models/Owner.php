@@ -93,6 +93,11 @@ class Owner extends Model
         return $this->hasMany(Lead::class);
     }
 
+    public function inquiries(): HasMany
+    {
+        return $this->hasMany(TurfInquiry::class)->latest();
+    }
+
     public function coupons(): HasMany
     {
         return $this->hasMany(Coupon::class);

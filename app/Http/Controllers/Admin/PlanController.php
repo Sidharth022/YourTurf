@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StorePlanRequest;
 use App\Http\Requests\Admin\UpdatePlanRequest;
 use App\Models\Plan;
+use App\Services\PaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -35,13 +36,21 @@ class PlanController extends Controller
         return view('admin.plans.create');
     }
 
-    public function store(StorePlanRequest $request): RedirectResponse
+    public function store(StorePlanRequest $request, PaymentService $paymentService): RedirectResponse
     {
         $data = $this->extractPlanAttributes($request, $request->validated());
         $data['slug'] = ! empty($data['slug']) ? Str::slug($data['slug']) : Str::slug($data['name']);
         $data['sort_order'] = (Plan::max('sort_order') ?? 0) + 1;
 
         $plan = Plan::create($data);
+
+        if ($request->boolean('sync_razorpay', true) && $paymentService->isLiveCheckoutConfigured()) {
+            try {
+                $paymentService->syncPlanToRazorpay($plan);
+            } catch (\Throwable $e) {
+                // Keep plan creation resilient even if Razorpay sync is done manually later
+            }
+        }
 
         activity_log('admin.plan.created', "Created SaaS plan {$plan->name} (₹{$plan->monthly_price}/mo)", $plan);
 
@@ -54,17 +63,47 @@ class PlanController extends Controller
         return view('admin.plans.edit', compact('plan'));
     }
 
-    public function update(UpdatePlanRequest $request, Plan $plan): RedirectResponse
+    public function update(UpdatePlanRequest $request, Plan $plan, PaymentService $paymentService): RedirectResponse
     {
         $data = $this->extractPlanAttributes($request, $request->validated());
         $data['slug'] = Str::slug($data['slug']);
 
+        $monthlyChanged = round((float) $plan->monthly_price, 2) !== round((float) $data['monthly_price'], 2);
+        $yearlyChanged = round((float) $plan->yearly_price, 2) !== round((float) $data['yearly_price'], 2);
+
+        if ($monthlyChanged) {
+            $data['razorpay_monthly_plan_id'] = null;
+        }
+        if ($yearlyChanged) {
+            $data['razorpay_yearly_plan_id'] = null;
+        }
+        if ($monthlyChanged || $yearlyChanged) {
+            $data['razorpay_synced_at'] = null;
+        }
+
         $plan->update($data);
+
+        if (($monthlyChanged || $yearlyChanged) && $paymentService->isLiveCheckoutConfigured()) {
+            try {
+                $paymentService->syncPlanToRazorpay($plan->fresh());
+            } catch (\Throwable $e) {
+                // Keep plan update resilient if offline; admin can trigger Sync Razorpay anytime
+            }
+        }
 
         activity_log('admin.plan.updated', "Updated SaaS plan {$plan->name} (₹{$plan->monthly_price}/mo)", $plan);
 
         return redirect()->route('admin.plans.index')
             ->with('success', "Plan \"{$plan->name}\" updated successfully.");
+    }
+
+    public function syncRazorpay(Plan $plan, PaymentService $paymentService): RedirectResponse
+    {
+        $synced = $paymentService->syncPlanToRazorpay($plan, true);
+
+        activity_log('admin.plan.synced_razorpay', "Synced {$plan->name} plans to Razorpay ({$synced['monthly_plan_id']} / {$synced['yearly_plan_id']})", $plan);
+
+        return back()->with('success', "Synced \"{$plan->name}\" to Razorpay! Monthly: {$synced['monthly_plan_id']}, Yearly: {$synced['yearly_plan_id']}");
     }
 
     public function toggleActive(Plan $plan): RedirectResponse

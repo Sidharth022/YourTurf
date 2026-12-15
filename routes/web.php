@@ -114,9 +114,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::patch('/turfs/{turf}/toggle-status', [AdminTurfController::class, 'toggleStatus'])->name('turfs.toggle-status');
     Route::delete('/turfs/{turf}', [AdminTurfController::class, 'destroy'])->name('turfs.destroy');
 
-    // SaaS Plans & Pricing (₹200 Base / ₹300 Services / ₹600 Complete)
+    // SaaS Plans & Pricing
     Route::resource('plans', PlanController::class)->except(['show']);
     Route::patch('/plans/{plan}/toggle', [PlanController::class, 'toggleActive'])->name('plans.toggle');
+    Route::post('/plans/{plan}/sync-razorpay', [PlanController::class, 'syncRazorpay'])->name('plans.sync-razorpay');
 
     // Owner Subscriptions
     Route::get('/subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
@@ -146,6 +147,7 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner', 'owner
     Route::post('/subscription/create-order', [OwnerSubscriptionController::class, 'createOrder'])->name('subscription.create-order');
     Route::post('/subscription/verify', [OwnerSubscriptionController::class, 'verify'])->name('subscription.verify');
     Route::post('/subscription/checkout', [OwnerSubscriptionController::class, 'checkout'])->name('subscription.checkout');
+    Route::post('/subscription/{subscription}/cancel-autorenew', [OwnerSubscriptionController::class, 'cancelAutoRenew'])->name('subscription.cancel-autorenew');
     Route::get('/subscription/receipt/{payment}', [OwnerSubscriptionController::class, 'receipt'])->name('subscription.receipt');
 
     // Business Profile

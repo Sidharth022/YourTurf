@@ -7,6 +7,7 @@ use App\Models\PaymentGatewaySetting;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -15,6 +16,13 @@ use Illuminate\Validation\ValidationException;
 
 class PaymentService
 {
+    private MailNotificationService $mails;
+
+    public function __construct(?MailNotificationService $mails = null)
+    {
+        $this->mails = $mails ?? app(MailNotificationService::class);
+    }
+
     /**
      * Retrieve the single platform Payment Gateway configuration (Razorpay).
      */
@@ -225,6 +233,121 @@ class PaymentService
     }
 
     /**
+     * Verify Razorpay Subscriptions HMAC-SHA256 signature (payment_id|subscription_id).
+     */
+    public function verifySubscriptionSignature(string $paymentId, string $subscriptionId, string $signature): bool
+    {
+        $gateway = $this->getGateway();
+        if (empty($gateway->key_secret) || empty($paymentId) || empty($subscriptionId) || empty($signature)) {
+            return false;
+        }
+
+        $expected = hash_hmac('sha256', $paymentId . '|' . $subscriptionId, $gateway->key_secret);
+
+        return hash_equals($expected, $signature);
+    }
+
+    /**
+     * Ensure a Razorpay Plan exists for monthly or yearly billing cycle and persist its ID.
+     *
+     * @throws ValidationException
+     */
+    public function ensureRazorpayPlanId(Plan $plan, string $billingCycle = 'monthly', bool $forceCreate = false): string
+    {
+        $cycle = $billingCycle === 'yearly' ? 'yearly' : 'monthly';
+        $field = $cycle === 'yearly' ? 'razorpay_yearly_plan_id' : 'razorpay_monthly_plan_id';
+
+        if (! $forceCreate && ! empty($plan->{$field})) {
+            return (string) $plan->{$field};
+        }
+
+        $gateway = $this->getGateway();
+        if (! $gateway->is_active) {
+            throw ValidationException::withMessages([
+                'payment' => 'Razorpay payment gateway is currently disabled by the platform administrator.',
+            ]);
+        }
+
+        $baseAmount = $cycle === 'yearly' ? (float) $plan->yearly_price : (float) $plan->monthly_price;
+        $gstRate = (bool) setting('gst_enabled', false) ? (float) setting('gst_percentage', 18) : 0.0;
+        $totalAmount = round($baseAmount + round($baseAmount * ($gstRate / 100), 2), 2);
+        $amountPaise = max(100, (int) round($totalAmount * 100));
+
+        if (! $this->isLiveCheckoutConfigured($gateway)) {
+            $sandboxPlanId = 'plan_test_' . Str::upper(Str::random(10));
+            $plan->update([
+                $field => $sandboxPlanId,
+                'razorpay_synced_at' => now(),
+            ]);
+
+            return $sandboxPlanId;
+        }
+
+        try {
+            $response = Http::withBasicAuth($gateway->key_id, $gateway->key_secret)
+                ->timeout(12)
+                ->post('https://api.razorpay.com/v1/plans', [
+                    'period' => $cycle,
+                    'interval' => 1,
+                    'item' => [
+                        'name' => Str::limit($plan->name . ' (' . ucfirst($cycle) . ')', 80, ''),
+                        'amount' => $amountPaise,
+                        'currency' => 'INR',
+                        'description' => Str::limit($plan->tagline ?: ($plan->name . ' SaaS Plan'), 250, ''),
+                    ],
+                    'notes' => [
+                        'yourturf_plan_id' => (string) $plan->id,
+                        'plan_slug' => (string) $plan->slug,
+                        'billing_cycle' => $cycle,
+                    ],
+                ]);
+
+            if ($response->successful() && $response->json('id')) {
+                $rzpPlanId = (string) $response->json('id');
+                $plan->update([
+                    $field => $rzpPlanId,
+                    'razorpay_synced_at' => now(),
+                ]);
+
+                return $rzpPlanId;
+            }
+
+            $errorMsg = $response->json('error.description') ?: 'Gateway returned HTTP ' . $response->status();
+            Log::warning('Razorpay plan creation failed', [
+                'plan_id' => $plan->id,
+                'cycle' => $cycle,
+                'status' => $response->status(),
+                'error' => $errorMsg,
+            ]);
+
+            throw ValidationException::withMessages([
+                'payment' => 'Unable to sync plan with Razorpay: ' . $errorMsg,
+            ]);
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            Log::warning('Razorpay plan API exception', ['plan_id' => $plan->id, 'message' => $e->getMessage()]);
+
+            throw ValidationException::withMessages([
+                'payment' => 'Unable to reach Razorpay Plans API right now. Please try again shortly.',
+            ]);
+        }
+    }
+
+    /**
+     * Sync both monthly and yearly Razorpay Plan definitions for Admin panel usage.
+     *
+     * @return array{monthly_plan_id: string, yearly_plan_id: string}
+     */
+    public function syncPlanToRazorpay(Plan $plan, bool $forceCreate = false): array
+    {
+        return [
+            'monthly_plan_id' => $this->ensureRazorpayPlanId($plan, 'monthly', $forceCreate),
+            'yearly_plan_id' => $this->ensureRazorpayPlanId($plan, 'yearly', $forceCreate),
+        ];
+    }
+
+    /**
      * Verify incoming Razorpay Webhook HMAC-SHA256 signature.
      */
     public function verifyWebhookSignature(string $rawPayload, string $signatureHeader): bool
@@ -297,13 +420,16 @@ class PaymentService
         ?string $gatewayPaymentId = null,
         ?string $gatewaySignature = null
     ): SubscriptionPayment {
-        return DB::transaction(function () use ($payment, $method, $gatewayPaymentId, $gatewaySignature): SubscriptionPayment {
+        $wasNewlyCompleted = false;
+
+        $completed = DB::transaction(function () use ($payment, $method, $gatewayPaymentId, $gatewaySignature, &$wasNewlyCompleted): SubscriptionPayment {
             $payment = SubscriptionPayment::where('id', $payment->id)->lockForUpdate()->firstOrFail();
 
             if ($payment->status === 'paid') {
                 return $payment->fresh();
             }
 
+            $wasNewlyCompleted = true;
             $subscription = $payment->subscription;
             $plan = $payment->plan;
             $owner = $payment->owner;
@@ -315,10 +441,23 @@ class PaymentService
 
             // Cancel any previous active/trialing/pending subscriptions cleanly only after payment succeeds
             if ($owner) {
-                $owner->subscriptions()
+                $priorSubs = $owner->subscriptions()
                     ->where('id', '!=', $subscription?->id ?? 0)
                     ->whereIn('status', ['active', 'trialing', 'pending_payment'])
-                    ->update(['status' => 'cancelled']);
+                    ->get();
+
+                foreach ($priorSubs as $priorSub) {
+                    if ($priorSub->auto_renew && $priorSub->razorpay_subscription_id) {
+                        $priorSub->update([
+                            'status' => 'cancelled',
+                            'auto_renew' => false,
+                            'cancelled_at' => now(),
+                            'next_billing_at' => null,
+                        ]);
+                    } else {
+                        $priorSub->update(['status' => 'cancelled']);
+                    }
+                }
             }
 
             $payment->update([
@@ -337,6 +476,8 @@ class PaymentService
                     'amount_paid' => $payment->total_amount,
                     'starts_at' => $startsAt,
                     'ends_at' => $endsAt,
+                    'next_billing_at' => $subscription->auto_renew ? $endsAt : null,
+                    'cancelled_at' => null,
                 ]);
             }
 
@@ -357,29 +498,421 @@ class PaymentService
                 $owner?->id
             );
 
-            return $payment->fresh();
+            return $payment->fresh(['owner.user', 'subscription.plan', 'plan']);
         });
+
+        if ($wasNewlyCompleted && $completed->owner && $completed->subscription) {
+            $eventType = match ($completed->payment_type) {
+                'upgrade' => 'upgraded',
+                'renewal' => 'renewed',
+                default => 'activated',
+            };
+
+            $this->mails->sendSubscriptionLifecycle(
+                $completed->owner,
+                $completed->subscription,
+                $completed,
+                $eventType
+            );
+        }
+
+        return $completed;
     }
 
     /**
-     * Create an initial pending subscription + Razorpay order for a newly registered Turf Owner.
+     * Create an initial pending subscription + Razorpay order/subscription for a newly registered Turf Owner.
      */
-    public function initiateOwnerRegistrationCheckout(Owner $owner, Plan $plan, string $billingCycle = 'monthly'): SubscriptionPayment
+    public function initiateOwnerRegistrationCheckout(Owner $owner, Plan $plan, string $billingCycle = 'monthly', bool $autoRenew = false): SubscriptionPayment
     {
-        return $this->createPendingSubscriptionOrder($owner, $plan, $billingCycle, 'registration');
+        return $autoRenew
+            ? $this->createPendingAutoRenewSubscription($owner, $plan, $billingCycle, 'registration')
+            : $this->createPendingSubscriptionOrder($owner, $plan, $billingCycle, 'registration');
     }
 
     /**
-     * Create a pending subscription + Razorpay order when an active Owner upgrades/renews via Checkout JS.
+     * Create a pending subscription + Razorpay order/subscription when an active Owner upgrades/renews via Checkout JS.
      */
-    public function initiateOwnerPlanChangeCheckout(Owner $owner, Plan $plan, string $billingCycle = 'monthly'): SubscriptionPayment
+    public function initiateOwnerPlanChangeCheckout(Owner $owner, Plan $plan, string $billingCycle = 'monthly', bool $autoRenew = false): SubscriptionPayment
     {
         $currentSub = $owner->activeSubscription();
         $paymentType = ($currentSub && (int) $currentSub->plan_id === (int) $plan->id)
             ? 'renewal'
             : 'upgrade';
 
-        return $this->createPendingSubscriptionOrder($owner, $plan, $billingCycle, $paymentType);
+        return $autoRenew
+            ? $this->createPendingAutoRenewSubscription($owner, $plan, $billingCycle, $paymentType)
+            : $this->createPendingSubscriptionOrder($owner, $plan, $billingCycle, $paymentType);
+    }
+
+    /**
+     * Create a recurring Razorpay Subscription for automatic monthly/yearly renewals.
+     *
+     * @throws ValidationException
+     */
+    public function createPendingAutoRenewSubscription(
+        Owner $owner,
+        Plan $plan,
+        string $billingCycle = 'monthly',
+        string $paymentType = 'upgrade'
+    ): SubscriptionPayment {
+        $cycle = $billingCycle === 'yearly' ? 'yearly' : 'monthly';
+        $amount = $cycle === 'yearly' ? (float) $plan->yearly_price : (float) $plan->monthly_price;
+        $gstRate = (bool) setting('gst_enabled', false) ? (float) setting('gst_percentage', 18) : 0.0;
+        $gstAmount = round($amount * ($gstRate / 100), 2);
+        $totalAmount = round($amount + $gstAmount, 2);
+
+        $rzpPlanId = $this->ensureRazorpayPlanId($plan, $cycle);
+        $invoiceNumber = $this->nextInvoiceNumber();
+        $gateway = $this->getGateway();
+
+        $rzpSubscriptionId = 'sub_test_' . Str::upper(Str::random(10));
+        $rzpShortUrl = null;
+        $mode = $gateway->mode;
+
+        if ($this->isLiveCheckoutConfigured($gateway)) {
+            try {
+                $response = Http::withBasicAuth($gateway->key_id, $gateway->key_secret)
+                    ->timeout(12)
+                    ->post('https://api.razorpay.com/v1/subscriptions', [
+                        'plan_id' => $rzpPlanId,
+                        'total_count' => $cycle === 'yearly' ? 10 : 60,
+                        'quantity' => 1,
+                        'customer_notify' => 1,
+                        'notes' => [
+                            'owner_id' => (string) $owner->id,
+                            'plan' => $plan->slug,
+                            'type' => $paymentType,
+                            'billing_cycle' => $cycle,
+                            'invoice' => $invoiceNumber,
+                        ],
+                    ]);
+
+                if (! $response->successful() || ! $response->json('id')) {
+                    $errorMsg = $response->json('error.description') ?: 'Gateway returned HTTP ' . $response->status();
+                    Log::warning('Razorpay subscription creation failed', [
+                        'owner_id' => $owner->id,
+                        'plan_id' => $plan->id,
+                        'error' => $errorMsg,
+                    ]);
+
+                    throw ValidationException::withMessages([
+                        'payment' => 'Unable to start Razorpay Auto-Renewal subscription: ' . $errorMsg,
+                    ]);
+                }
+
+                $rzpSubscriptionId = (string) $response->json('id');
+                $rzpShortUrl = $response->json('short_url') ? (string) $response->json('short_url') : null;
+            } catch (ValidationException $e) {
+                throw $e;
+            } catch (\Throwable $e) {
+                Log::warning('Razorpay subscription API exception', [
+                    'owner_id' => $owner->id,
+                    'message' => $e->getMessage(),
+                ]);
+
+                throw ValidationException::withMessages([
+                    'payment' => 'Unable to reach Razorpay Subscriptions API right now. Please try again shortly.',
+                ]);
+            }
+        }
+
+        return DB::transaction(function () use (
+            $owner,
+            $plan,
+            $cycle,
+            $paymentType,
+            $amount,
+            $gstAmount,
+            $totalAmount,
+            $rzpPlanId,
+            $rzpSubscriptionId,
+            $rzpShortUrl,
+            $invoiceNumber,
+            $mode
+        ): SubscriptionPayment {
+            $subscription = Subscription::create([
+                'owner_id' => $owner->id,
+                'plan_id' => $plan->id,
+                'razorpay_subscription_id' => $rzpSubscriptionId,
+                'razorpay_plan_id' => $rzpPlanId,
+                'razorpay_short_url' => $rzpShortUrl,
+                'billing_cycle' => $cycle,
+                'auto_renew' => true,
+                'status' => 'pending_payment',
+                'amount_paid' => 0,
+                'notes' => 'Auto-Renew ' . ucfirst($paymentType) . ' to ' . $plan->name . ' (' . ucfirst($cycle) . ')',
+            ]);
+
+            return SubscriptionPayment::create([
+                'owner_id' => $owner->id,
+                'subscription_id' => $subscription->id,
+                'plan_id' => $plan->id,
+                'invoice_number' => $invoiceNumber,
+                'razorpay_order_id' => null,
+                'razorpay_subscription_id' => $rzpSubscriptionId,
+                'amount' => $amount,
+                'gst_amount' => $gstAmount,
+                'total_amount' => $totalAmount,
+                'currency' => 'INR',
+                'payment_method' => 'razorpay_' . $mode,
+                'payment_type' => $paymentType,
+                'status' => 'pending',
+                'meta' => [
+                    'base_registration_price' => (float) $plan->base_registration_price,
+                    'services_addon_price' => (float) $plan->services_addon_price,
+                    'analytics_leads_addon_price' => (float) $plan->analytics_leads_addon_price,
+                    'billing_cycle' => $cycle,
+                    'auto_renew' => true,
+                    'razorpay_plan_id' => $rzpPlanId,
+                ],
+            ]);
+        });
+    }
+
+    /**
+     * Reconcile Razorpay `subscription.charged` / `subscription.activated` webhook asynchronously (idempotent).
+     */
+    public function handleWebhookSubscriptionCharged(array $subscriptionEntity, array $paymentEntity = []): ?SubscriptionPayment
+    {
+        $rzpSubId = (string) ($subscriptionEntity['id'] ?? $paymentEntity['subscription_id'] ?? '');
+        if ($rzpSubId === '') {
+            return null;
+        }
+
+        $subscription = Subscription::with(['owner.user', 'plan'])
+            ->where('razorpay_subscription_id', $rzpSubId)
+            ->first();
+
+        if (! $subscription || ! $subscription->owner || ! $subscription->plan) {
+            return null;
+        }
+
+        $paymentId = ! empty($paymentEntity['id']) ? (string) $paymentEntity['id'] : null;
+        $invoiceId = ! empty($paymentEntity['invoice_id']) ? (string) $paymentEntity['invoice_id'] : null;
+        $method = $this->mapRazorpayMethod($paymentEntity['method'] ?? null);
+
+        $periodEnd = ! empty($subscriptionEntity['current_end'])
+            ? Carbon::createFromTimestamp((int) $subscriptionEntity['current_end'])
+            : ($subscription->billing_cycle === 'yearly' ? now()->addYear() : now()->addMonth());
+
+        // Cycle 1: settle initial pending payment cleanly if awaiting webhook
+        $pending = SubscriptionPayment::where('razorpay_subscription_id', $rzpSubId)
+            ->where('status', 'pending')
+            ->latest('id')
+            ->first();
+
+        if ($pending) {
+            $completed = $this->completeOwnerSubscriptionPayment($pending, $method, $paymentId);
+            $completed->subscription?->update([
+                'ends_at' => $periodEnd,
+                'next_billing_at' => $periodEnd,
+                'auto_renew' => true,
+            ]);
+            if ($invoiceId) {
+                $completed->update(['razorpay_invoice_id' => $invoiceId]);
+            }
+
+            return $completed->fresh();
+        }
+
+        // Deduplicate if Razorpay retries the same webhook
+        if ($paymentId) {
+            $existing = SubscriptionPayment::where('razorpay_payment_id', $paymentId)->first();
+            if ($existing) {
+                return $existing;
+            }
+        }
+
+        $plan = $subscription->plan;
+        $owner = $subscription->owner;
+        $baseAmount = $subscription->billing_cycle === 'yearly'
+            ? (float) $plan->yearly_price
+            : (float) $plan->monthly_price;
+        $chargedTotal = isset($paymentEntity['amount']) && (int) $paymentEntity['amount'] > 0
+            ? round(((float) $paymentEntity['amount']) / 100, 2)
+            : $baseAmount;
+        $gstAmount = max(0, round($chargedTotal - $baseAmount, 2));
+
+        $renewalPayment = DB::transaction(function () use (
+            $subscription,
+            $owner,
+            $plan,
+            $rzpSubId,
+            $invoiceId,
+            $paymentId,
+            $method,
+            $baseAmount,
+            $gstAmount,
+            $chargedTotal,
+            $periodEnd
+        ): SubscriptionPayment {
+            $lockedSub = Subscription::where('id', $subscription->id)->lockForUpdate()->firstOrFail();
+
+            $payment = SubscriptionPayment::create([
+                'owner_id' => $owner->id,
+                'subscription_id' => $lockedSub->id,
+                'plan_id' => $plan->id,
+                'invoice_number' => $this->nextInvoiceNumber(),
+                'transaction_id' => 'TXN-' . now()->format('Ymd') . '-' . Str::upper(Str::random(6)),
+                'razorpay_subscription_id' => $rzpSubId,
+                'razorpay_invoice_id' => $invoiceId,
+                'razorpay_payment_id' => $paymentId ?: ('pay_ren_' . Str::upper(Str::random(10))),
+                'amount' => $baseAmount,
+                'gst_amount' => $gstAmount,
+                'total_amount' => $chargedTotal,
+                'currency' => 'INR',
+                'payment_method' => $method,
+                'payment_type' => 'renewal',
+                'status' => 'paid',
+                'paid_at' => now(),
+                'meta' => [
+                    'billing_cycle' => $lockedSub->billing_cycle,
+                    'auto_renew' => true,
+                    'webhook_renewal' => true,
+                ],
+            ]);
+
+            $lockedSub->update([
+                'status' => 'active',
+                'auto_renew' => true,
+                'amount_paid' => $chargedTotal,
+                'starts_at' => $lockedSub->starts_at ?: now(),
+                'ends_at' => $periodEnd,
+                'next_billing_at' => $periodEnd,
+                'cancelled_at' => null,
+            ]);
+
+            if ($owner->status === 'pending') {
+                $owner->update(['status' => 'active']);
+            }
+
+            activity_log(
+                'subscription.auto_renewed',
+                sprintf(
+                    'Auto-renewed %s for %s via Razorpay (%s • ₹%s)',
+                    $plan->name,
+                    $owner->business_name,
+                    $payment->invoice_number,
+                    number_format($chargedTotal, 2)
+                ),
+                $payment,
+                $owner->id
+            );
+
+            return $payment->fresh(['owner.user', 'subscription.plan', 'plan']);
+        });
+
+        $this->mails->sendSubscriptionLifecycle(
+            $owner,
+            $subscription->fresh('plan'),
+            $renewalPayment,
+            'renewed'
+        );
+
+        return $renewalPayment;
+    }
+
+    /**
+     * Record auto-renewal payment issue from `subscription.halted` / `subscription.pending` webhook and email Owner.
+     */
+    public function handleWebhookSubscriptionHalted(array $subscriptionEntity, string $reason = ''): void
+    {
+        $rzpSubId = (string) ($subscriptionEntity['id'] ?? '');
+        if ($rzpSubId === '') {
+            return;
+        }
+
+        $subscription = Subscription::with(['owner.user', 'plan'])
+            ->where('razorpay_subscription_id', $rzpSubId)
+            ->first();
+
+        if (! $subscription || ! $subscription->owner) {
+            return;
+        }
+
+        $subscription->update([
+            'notes' => trim(($subscription->notes ? $subscription->notes . ' | ' : '') . ($reason ?: 'Auto-renewal debit halted by Razorpay')),
+        ]);
+
+        activity_log(
+            'subscription.auto_renew_failed',
+            "Auto-renewal payment needs attention for {$subscription->owner->business_name} ({$rzpSubId})",
+            $subscription,
+            $subscription->owner_id
+        );
+
+        $this->mails->sendSubscriptionLifecycle(
+            $subscription->owner,
+            $subscription->fresh('plan'),
+            null,
+            'payment_failed'
+        );
+    }
+
+    /**
+     * Cancel auto-renewal on Razorpay (and mark locally) with owner notification email.
+     */
+    public function cancelRazorpayAutoRenew(Subscription $subscription, bool $cancelAtCycleEnd = true, bool $sendMail = true): Subscription
+    {
+        $subscription->loadMissing(['owner.user', 'plan']);
+        $gateway = $this->getGateway();
+
+        if (
+            ! empty($subscription->razorpay_subscription_id)
+            && ! str_starts_with($subscription->razorpay_subscription_id, 'sub_test_')
+            && $this->isLiveCheckoutConfigured($gateway)
+        ) {
+            try {
+                $response = Http::withBasicAuth($gateway->key_id, $gateway->key_secret)
+                    ->timeout(10)
+                    ->post('https://api.razorpay.com/v1/subscriptions/' . urlencode($subscription->razorpay_subscription_id) . '/cancel', [
+                        'cancel_at_cycle_end' => $cancelAtCycleEnd ? 1 : 0,
+                    ]);
+
+                if (! $response->successful() && $response->status() !== 400) {
+                    $errorMsg = $response->json('error.description') ?: 'HTTP ' . $response->status();
+                    throw ValidationException::withMessages([
+                        'subscription' => 'Could not cancel subscription on Razorpay: ' . $errorMsg,
+                    ]);
+                }
+            } catch (ValidationException $e) {
+                throw $e;
+            } catch (\Throwable $e) {
+                Log::warning('Razorpay subscription cancel exception', [
+                    'subscription_id' => $subscription->id,
+                    'message' => $e->getMessage(),
+                ]);
+
+                throw ValidationException::withMessages([
+                    'subscription' => 'Unable to reach Razorpay to cancel auto-renewal right now.',
+                ]);
+            }
+        }
+
+        $updates = [
+            'auto_renew' => false,
+            'cancelled_at' => now(),
+            'next_billing_at' => null,
+        ];
+        if (! $cancelAtCycleEnd) {
+            $updates['status'] = 'cancelled';
+        }
+
+        $subscription->update($updates);
+        $freshSub = $subscription->fresh(['owner.user', 'plan']);
+
+        activity_log(
+            'subscription.autorenew_cancelled',
+            "Turned off auto-renewal for subscription #{$freshSub->id} ({$freshSub->plan?->name})",
+            $freshSub,
+            $freshSub->owner_id
+        );
+
+        if ($sendMail && $freshSub->owner) {
+            $this->mails->sendSubscriptionLifecycle($freshSub->owner, $freshSub, null, 'autorenew_cancelled');
+        }
+
+        return $freshSub;
     }
 
     /**
@@ -389,6 +922,11 @@ class PaymentService
     {
         if ($payment->status !== 'pending' || ! $this->isLiveCheckoutConfigured()) {
             return $payment;
+        }
+
+        // Auto-renewal subscriptions use razorpay_subscription_id instead of an order_id
+        if (! empty($payment->razorpay_subscription_id)) {
+            return $payment->fresh(['plan', 'subscription']);
         }
 
         if (empty($payment->razorpay_order_id) || str_starts_with($payment->razorpay_order_id, 'order_test_')) {

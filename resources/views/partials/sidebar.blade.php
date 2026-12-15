@@ -121,25 +121,25 @@
         <a class="nav-link justify-content-between {{ request()->routeIs('owner.services.*') ? 'active' : '' }}" href="{{ route('owner.services.index') }}">
             <span><i class="bi bi-layers me-2"></i>Services</span>
             @unless ($hasServices)
-                <span class="badge bg-warning text-dark" style="font-size:0.65rem;">₹300+</span>
+                <span class="badge bg-warning text-dark" style="font-size:0.65rem;">₹999+</span>
             @endunless
         </a>
         <a class="nav-link justify-content-between {{ request()->routeIs('owner.forms.index') ? 'active' : '' }}" href="{{ route('owner.forms.index') }}">
             <span><i class="bi bi-ui-checks-grid me-2"></i>Form Builder</span>
             @unless ($hasForms)
-                <span class="badge bg-warning text-dark" style="font-size:0.65rem;">₹300+</span>
+                <span class="badge bg-warning text-dark" style="font-size:0.65rem;">₹999+</span>
             @endunless
         </a>
         <a class="nav-link justify-content-between {{ request()->routeIs('owner.forms.submissions*') ? 'active' : '' }}" href="{{ route('owner.forms.submissions') }}">
             <span><i class="bi bi-inbox me-2"></i>Form Submissions</span>
             @unless ($hasForms)
-                <span class="badge bg-warning text-dark" style="font-size:0.65rem;">₹300+</span>
+                <span class="badge bg-warning text-dark" style="font-size:0.65rem;">₹999+</span>
             @endunless
         </a>
         <a class="nav-link justify-content-between {{ request()->routeIs('owner.coupons.*') ? 'active' : '' }}" href="{{ route('owner.coupons.index') }}">
             <span><i class="bi bi-tag me-2"></i>Promo Coupons</span>
             @unless ($hasCoupons)
-                <span class="badge bg-warning text-dark" style="font-size:0.65rem;">₹300+</span>
+                <span class="badge bg-warning text-dark" style="font-size:0.65rem;">₹999+</span>
             @endunless
         </a>
     </nav>
@@ -152,13 +152,13 @@
         <a class="nav-link justify-content-between {{ request()->routeIs('owner.leads.*') ? 'active' : '' }}" href="{{ route('owner.leads.index') }}">
             <span><i class="bi bi-funnel me-2"></i>Leads CRM</span>
             @unless ($hasLeads)
-                <span class="badge bg-dark" style="font-size:0.65rem;">Pro ₹600</span>
+                <span class="badge bg-dark" style="font-size:0.65rem;">Pro ₹1,999</span>
             @endunless
         </a>
         <a class="nav-link justify-content-between {{ request()->routeIs('owner.analytics.*') ? 'active' : '' }}" href="{{ route('owner.analytics.index') }}">
             <span><i class="bi bi-graph-up-arrow me-2"></i>Analytics &amp; Reports</span>
             @unless ($hasAnalytics)
-                <span class="badge bg-dark" style="font-size:0.65rem;">Pro ₹600</span>
+                <span class="badge bg-dark" style="font-size:0.65rem;">Pro ₹1,999</span>
             @endunless
         </a>
         <a class="nav-link {{ request()->routeIs('owner.communications.*') ? 'active' : '' }}" href="{{ route('owner.communications.index') }}">

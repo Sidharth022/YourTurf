@@ -52,7 +52,7 @@
         <div class="bg-light border rounded-3 p-2 small text-muted text-center">
             <div class="fw-semibold text-dark mb-1">Demo Credentials (password: <code>password</code>)</div>
             <div>Admin: <code>admin@turfsaas.test</code> &bull; Customer: <code>customer@turfsaas.test</code></div>
-            <div>Owner (₹300): <code>owner@turfsaas.test</code> &bull; Pro (₹600): <code>pro@turfsaas.test</code></div>
+            <div>Owner (Growth): <code>owner@turfsaas.test</code> &bull; Pro: <code>pro@turfsaas.test</code></div>
         </div>
     </div>
 @endsection

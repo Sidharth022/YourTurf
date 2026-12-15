@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Services\PaymentService;
 use App\Traits\HandlesOwnerContext;
@@ -57,7 +58,7 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * Create a pending Razorpay order via AJAX before opening Razorpay Checkout modal.
+     * Create a pending Razorpay Order or Auto-Renew Subscription via AJAX before opening Checkout modal.
      */
     public function createOrder(Request $request, PaymentService $paymentService): JsonResponse
     {
@@ -66,21 +67,32 @@ class SubscriptionController extends Controller
         $validated = $request->validate([
             'plan_id' => ['required', 'exists:plans,id'],
             'billing_cycle' => ['required', 'in:monthly,yearly'],
+            'auto_renew' => ['nullable', 'boolean'],
         ]);
 
+        $autoRenew = $request->boolean('auto_renew', false);
         $plan = Plan::where('is_active', true)->findOrFail($validated['plan_id']);
-        $pendingPayment = $paymentService->initiateOwnerPlanChangeCheckout($owner, $plan, $validated['billing_cycle']);
+        $pendingPayment = $paymentService->initiateOwnerPlanChangeCheckout(
+            $owner,
+            $plan,
+            $validated['billing_cycle'],
+            $autoRenew
+        );
         $gateway = $paymentService->getGateway();
+        $isSubscriptionMode = $autoRenew && ! empty($pendingPayment->razorpay_subscription_id);
 
         return response()->json([
             'ok' => true,
+            'mode' => $isSubscriptionMode ? 'subscription' : 'order',
+            'auto_renew' => $isSubscriptionMode,
             'payment_id' => $pendingPayment->id,
-            'order_id' => $pendingPayment->razorpay_order_id,
+            'order_id' => $isSubscriptionMode ? null : $pendingPayment->razorpay_order_id,
+            'subscription_id' => $isSubscriptionMode ? $pendingPayment->razorpay_subscription_id : null,
             'key_id' => $gateway->key_id,
             'amount_paise' => (int) round((float) $pendingPayment->total_amount * 100),
             'currency' => 'INR',
             'name' => setting('site_name', 'YourTurf'),
-            'description' => "{$plan->name} (" . ucfirst($validated['billing_cycle']) . " • {$pendingPayment->invoice_number})",
+            'description' => "{$plan->name} (" . ucfirst($validated['billing_cycle']) . ($isSubscriptionMode ? ' • Auto-Renew' : '') . " • {$pendingPayment->invoice_number})",
             'prefill' => [
                 'name' => Auth::user()?->name ?? $owner->business_name,
                 'email' => Auth::user()?->email ?? $owner->email,
@@ -90,7 +102,7 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * Verify HMAC-SHA256 Razorpay signature and activate the upgraded/renewed plan.
+     * Verify HMAC-SHA256 Razorpay signature (Order or Subscription) and activate the plan.
      */
     public function verify(Request $request, PaymentService $paymentService): JsonResponse
     {
@@ -98,29 +110,48 @@ class SubscriptionController extends Controller
 
         $validated = $request->validate([
             'payment_id' => ['required', 'exists:subscription_payments,id'],
-            'razorpay_order_id' => ['required', 'string', 'max:120'],
+            'razorpay_order_id' => ['nullable', 'string', 'max:120'],
+            'razorpay_subscription_id' => ['nullable', 'string', 'max:120'],
             'razorpay_payment_id' => ['required', 'string', 'max:120'],
             'razorpay_signature' => ['required', 'string', 'max:255'],
             'payment_method' => ['nullable', 'in:razorpay_upi,razorpay_card,razorpay_netbanking'],
         ]);
 
-        $pendingPayment = SubscriptionPayment::with('plan')
+        $pendingPayment = SubscriptionPayment::with(['plan', 'subscription'])
             ->where('owner_id', $owner->id)
             ->where('id', $validated['payment_id'])
             ->firstOrFail();
 
-        if ($validated['razorpay_order_id'] !== $pendingPayment->razorpay_order_id) {
-            return response()->json(['ok' => false, 'message' => 'Razorpay order ID mismatch.'], 422);
-        }
+        $isSubFlow = ! empty($pendingPayment->razorpay_subscription_id);
 
-        if (! $paymentService->verifySignature(
-            (string) $pendingPayment->razorpay_order_id,
-            $validated['razorpay_payment_id'],
-            $validated['razorpay_signature']
-        )) {
-            $pendingPayment->update(['status' => 'failed', 'failure_reason' => 'Signature verification failed']);
+        if ($isSubFlow) {
+            if (empty($validated['razorpay_subscription_id']) || $validated['razorpay_subscription_id'] !== $pendingPayment->razorpay_subscription_id) {
+                return response()->json(['ok' => false, 'message' => 'Razorpay subscription ID mismatch.'], 422);
+            }
 
-            return response()->json(['ok' => false, 'message' => 'Razorpay signature verification failed.'], 422);
+            if (! $paymentService->verifySubscriptionSignature(
+                $validated['razorpay_payment_id'],
+                $validated['razorpay_subscription_id'],
+                $validated['razorpay_signature']
+            )) {
+                $pendingPayment->update(['status' => 'failed', 'failure_reason' => 'Subscription signature verification failed']);
+
+                return response()->json(['ok' => false, 'message' => 'Razorpay subscription signature verification failed.'], 422);
+            }
+        } else {
+            if (empty($validated['razorpay_order_id']) || $validated['razorpay_order_id'] !== $pendingPayment->razorpay_order_id) {
+                return response()->json(['ok' => false, 'message' => 'Razorpay order ID mismatch.'], 422);
+            }
+
+            if (! $paymentService->verifySignature(
+                (string) $pendingPayment->razorpay_order_id,
+                $validated['razorpay_payment_id'],
+                $validated['razorpay_signature']
+            )) {
+                $pendingPayment->update(['status' => 'failed', 'failure_reason' => 'Signature verification failed']);
+
+                return response()->json(['ok' => false, 'message' => 'Razorpay signature verification failed.'], 422);
+            }
         }
 
         $rzpData = $paymentService->ensurePaymentCaptured(
@@ -147,6 +178,19 @@ class SubscriptionController extends Controller
             'redirect_url' => route('owner.subscription.index'),
             'invoice_number' => $completed->invoice_number,
         ]);
+    }
+
+    /**
+     * Cancel future auto-renewal billing on Razorpay while keeping access active until cycle end.
+     */
+    public function cancelAutoRenew(Subscription $subscription, PaymentService $paymentService): RedirectResponse
+    {
+        $owner = $this->owner();
+        abort_unless((int) $subscription->owner_id === (int) $owner->id, 403);
+
+        $paymentService->cancelRazorpayAutoRenew($subscription, true);
+
+        return back()->with('success', 'Auto-renewal has been cancelled. Your current plan stays active until ' . ($subscription->ends_at?->format('d M Y') ?? 'cycle end') . '.');
     }
 
     public function checkout(Request $request, PaymentService $paymentService): RedirectResponse

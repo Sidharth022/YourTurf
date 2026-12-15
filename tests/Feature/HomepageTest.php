@@ -39,11 +39,11 @@ class HomepageTest extends TestCase
             ->assertSee('Leads &amp; Enquiry Capture', false)
             ->assertSee('Razorpay Integration &amp; Ledger', false)
             ->assertSee('Starter Base')
-            ->assertSee('₹200')
+            ->assertSee('₹499')
             ->assertSee('Growth Services')
-            ->assertSee('₹300')
+            ->assertSee('₹999')
             ->assertSee('Pro Scale')
-            ->assertSee('₹600')
+            ->assertSee('₹1,999')
             ->assertSee($approvedTurf->name)
             ->assertSee('support@saimantech.in');
     }

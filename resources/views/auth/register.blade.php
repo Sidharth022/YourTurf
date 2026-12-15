@@ -92,6 +92,14 @@
                 @endforeach
             </div>
 
+            <div class="form-check form-switch mb-3 p-2 ps-5 rounded-3 border bg-light small">
+                <input class="form-check-input" type="checkbox" name="auto_renew" value="1" id="registerAutoRenew" {{ old('auto_renew', '1') ? 'checked' : '' }}>
+                <label class="form-check-label fw-semibold" for="registerAutoRenew">
+                    Enable automatic renewal via Razorpay Subscription
+                    <div class="text-muted fw-normal" style="font-size: 0.74rem;">Seamless monthly/yearly auto-billing with email invoices. You can turn it off anytime.</div>
+                </label>
+            </div>
+
             <button type="button" class="btn btn-primary w-100 py-2 fw-semibold" id="ownerNext1">
                 Continue <i class="bi bi-arrow-right ms-1"></i>
             </button>
@@ -240,7 +248,7 @@
             setAccountRequired(ownerStep === 3);
 
             const chosenPlan = document.querySelector('.owner-plan-radio:checked');
-            const price = chosenPlan ? chosenPlan.getAttribute('data-plan-price') : '200';
+            const price = chosenPlan ? chosenPlan.getAttribute('data-plan-price') : '499';
             const name = chosenPlan ? chosenPlan.getAttribute('data-plan-name') : 'Starter Base';
             submitBtn.textContent = `Pay ₹${price} & Register (${name})`;
 

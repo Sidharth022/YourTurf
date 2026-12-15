@@ -14,6 +14,7 @@ use App\Models\Turf;
 use App\Models\TurfAddon;
 use App\Models\TurfCategory;
 use App\Models\User;
+use App\Services\MailNotificationService;
 use App\Services\PaymentService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -25,8 +26,11 @@ class BookingService
 {
     public function __construct(
         protected SlotAvailabilityService $availability,
-        protected PaymentService $paymentService
-    ) {}
+        protected PaymentService $paymentService,
+        protected ?MailNotificationService $mails = null
+    ) {
+        $this->mails ??= app(MailNotificationService::class);
+    }
 
     /**
      * Step 1 + 2: Create a temporary locked Booking Hold across selected consecutive 30-min slots.
@@ -66,7 +70,7 @@ class BookingService
         $method = $data['manual_payment_method'] ?? 'offline_cash';
         $requestedStatus = $data['status'] ?? null;
 
-        return DB::transaction(function () use ($booking, $mode, $method, $requestedStatus): Booking {
+        $saved = DB::transaction(function () use ($booking, $mode, $method, $requestedStatus): Booking {
             $booking = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
 
             $paidAmount = match ($mode) {
@@ -109,8 +113,12 @@ class BookingService
 
             activity_log('booking.manual_created', "Owner created manual booking {$booking->booking_reference}", $booking, $booking->owner_id);
 
-            return $booking->fresh(['slots', 'addons', 'payments']);
+            return $booking->fresh(['slots', 'addons', 'payments', 'turf', 'ground']);
         });
+
+        $this->mails->sendBookingLifecycle($saved, $saved->status === 'confirmed' ? 'confirmed' : 'pending');
+
+        return $saved;
     }
 
     /**
@@ -540,7 +548,7 @@ class BookingService
         ?string $razorpayPaymentId = null,
         ?string $razorpaySignature = null
     ): Booking {
-        return DB::transaction(function () use ($booking, $paymentOption, $method, $razorpayOrderId, $razorpayPaymentId, $razorpaySignature): Booking {
+        $finalized = DB::transaction(function () use ($booking, $paymentOption, $method, $razorpayOrderId, $razorpayPaymentId, $razorpaySignature): Booking {
             $booking = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
             $turf = Turf::where('id', $booking->turf_id)->lockForUpdate()->firstOrFail();
 
@@ -741,6 +749,10 @@ class BookingService
 
             return $booking->fresh(['slots', 'addons', 'payments', 'turf', 'ground']);
         });
+
+        $this->mails->sendBookingLifecycle($finalized, $finalized->status === 'confirmed' ? 'confirmed' : 'pending');
+
+        return $finalized;
     }
 
     /**
@@ -751,7 +763,7 @@ class BookingService
         ?string $gatewayPaymentId = null,
         ?string $rzpMethod = null
     ): ?Booking {
-        return DB::transaction(function () use ($bookingPayment, $gatewayPaymentId, $rzpMethod): ?Booking {
+        $webhookBooked = DB::transaction(function () use ($bookingPayment, $gatewayPaymentId, $rzpMethod): ?Booking {
             $lockedPay = BookingPayment::where('id', $bookingPayment->id)->lockForUpdate()->first();
             if (! $lockedPay || $lockedPay->status === 'paid') {
                 return $lockedPay?->booking;
@@ -791,8 +803,14 @@ class BookingService
 
             activity_log('booking.webhook_paid', "Razorpay webhook verified payment on {$booking->booking_reference}", $booking, $booking->owner_id);
 
-            return $booking->fresh(['slots', 'payments']);
+            return $booking->fresh(['slots', 'payments', 'turf', 'ground']);
         });
+
+        if ($webhookBooked) {
+            $this->mails->sendBookingLifecycle($webhookBooked, $webhookBooked->status === 'confirmed' ? 'confirmed' : 'pending');
+        }
+
+        return $webhookBooked;
     }
 
     /**
@@ -838,7 +856,7 @@ class BookingService
      */
     public function cancelBooking(Booking $booking, ?string $reason = null): Booking
     {
-        return DB::transaction(function () use ($booking, $reason): Booking {
+        $cancelled = DB::transaction(function () use ($booking, $reason): Booking {
             $booking = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
 
             $booking->update([
@@ -856,8 +874,12 @@ class BookingService
 
             activity_log('booking.cancelled', "Cancelled booking {$booking->booking_reference}", $booking, $booking->owner_id);
 
-            return $booking->fresh(['slots']);
+            return $booking->fresh(['slots', 'turf', 'ground']);
         });
+
+        $this->mails->sendBookingLifecycle($cancelled, 'cancelled');
+
+        return $cancelled;
     }
 
     protected function nextBookingReference(): string

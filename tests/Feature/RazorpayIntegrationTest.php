@@ -46,7 +46,7 @@ class RazorpayIntegrationTest extends TestCase
             'https://api.razorpay.com/v1/orders' => Http::response([
                 'id' => 'order_RzpRegLive001',
                 'entity' => 'order',
-                'amount' => 20000,
+                'amount' => 49900,
                 'currency' => 'INR',
                 'status' => 'created',
             ], 200),
@@ -127,7 +127,7 @@ class RazorpayIntegrationTest extends TestCase
             'https://api.razorpay.com/v1/orders' => Http::response([
                 'id' => 'order_SubUpgrade999',
                 'entity' => 'order',
-                'amount' => 60000,
+                'amount' => 199900,
                 'currency' => 'INR',
             ], 200),
             'https://api.razorpay.com/v1/payments/pay_SubUpgrade999' => Http::response([

@@ -39,9 +39,9 @@ class AdminModuleTest extends TestCase
             ->assertSee('Starter Base')
             ->assertSee('Growth Services')
             ->assertSee('Pro Scale')
-            ->assertSee('₹200')
-            ->assertSee('₹300')
-            ->assertSee('₹600');
+            ->assertSee('₹499')
+            ->assertSee('₹999')
+            ->assertSee('₹1,999');
     }
 
     public function test_seeded_plans_match_saimantech_modular_pricing(): void
@@ -50,17 +50,18 @@ class AdminModuleTest extends TestCase
         $growth = Plan::where('slug', 'growth-services')->firstOrFail();
         $pro = Plan::where('slug', 'pro-scale')->firstOrFail();
 
-        $this->assertSame(200.0, (float) $starter->monthly_price);
+        $this->assertSame(499.0, (float) $starter->monthly_price);
+        $this->assertSame(4990.0, (float) $starter->yearly_price);
         $this->assertFalse($starter->services_enabled);
         $this->assertFalse($starter->analytics_enabled);
 
-        $this->assertSame(300.0, (float) $growth->monthly_price);
-        $this->assertSame(100.0, (float) $growth->services_addon_price);
+        $this->assertSame(999.0, (float) $growth->monthly_price);
+        $this->assertSame(500.0, (float) $growth->services_addon_price);
         $this->assertTrue($growth->services_enabled);
         $this->assertFalse($growth->analytics_enabled);
 
-        $this->assertSame(600.0, (float) $pro->monthly_price);
-        $this->assertSame(300.0, (float) $pro->analytics_leads_addon_price);
+        $this->assertSame(1999.0, (float) $pro->monthly_price);
+        $this->assertSame(1000.0, (float) $pro->analytics_leads_addon_price);
         $this->assertTrue($pro->services_enabled);
         $this->assertTrue($pro->analytics_enabled);
         $this->assertTrue($pro->leads_enabled);
@@ -173,12 +174,12 @@ class AdminModuleTest extends TestCase
             'status' => 'active',
             'starts_at' => now()->toDateString(),
             'record_payment' => '1',
-            'notes' => 'Upgraded by admin to Pro Scale ₹600',
+            'notes' => 'Upgraded by admin to Pro Scale ₹1,999',
         ]);
 
         $res->assertRedirect(route('admin.subscriptions.index'));
         $this->assertDatabaseHas('subscriptions', ['owner_id' => $owner->id, 'plan_id' => $proPlan->id, 'status' => 'active']);
-        $this->assertDatabaseHas('subscription_payments', ['owner_id' => $owner->id, 'plan_id' => $proPlan->id, 'total_amount' => 600.00, 'payment_type' => 'manual']);
+        $this->assertDatabaseHas('subscription_payments', ['owner_id' => $owner->id, 'plan_id' => $proPlan->id, 'total_amount' => 1999.00, 'payment_type' => 'manual']);
 
         // Verify plan helper reflects upgraded Pro Scale plan
         $this->assertTrue(plan_allows('analytics_enabled', $owner->fresh()));

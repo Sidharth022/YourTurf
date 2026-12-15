@@ -8,6 +8,7 @@ use App\Models\Owner;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
+use App\Services\PaymentService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -111,9 +112,13 @@ class SubscriptionController extends Controller
             ->with('success', "Subscription ({$plan->name}) updated for {$owner->business_name}.");
     }
 
-    public function cancel(Subscription $subscription): RedirectResponse
+    public function cancel(Subscription $subscription, PaymentService $paymentService): RedirectResponse
     {
-        $subscription->update(['status' => 'cancelled']);
+        if ($subscription->razorpay_subscription_id || $subscription->auto_renew) {
+            $paymentService->cancelRazorpayAutoRenew($subscription, false);
+        } else {
+            $subscription->update(['status' => 'cancelled']);
+        }
 
         activity_log('admin.subscription.cancelled', "Cancelled subscription #{$subscription->id}", $subscription, $subscription->owner_id);
 

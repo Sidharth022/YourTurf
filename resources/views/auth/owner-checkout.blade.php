@@ -2,7 +2,7 @@
 
 @section('title', 'Owner Registration Payment')
 @section('hero_title', 'Activate Your Turf Owner Portal')
-@section('hero_subtitle', 'Complete your paid Turf Owner onboarding (Base ₹200, Growth +Services ₹300, or Pro Scale +Analytics & Leads ₹600) to unlock your workspace.')
+@section('hero_subtitle', 'Complete your paid Turf Owner onboarding (Starter ₹499, Growth +Services ₹999, or Pro Scale ₹1,999) to unlock your workspace.')
 
 @section('content')
     <div class="mb-3">
@@ -36,11 +36,33 @@
         </div>
     </div>
 
+    @php
+        $isAutoRenewMode = (bool) ($pendingPayment?->subscription?->auto_renew ?? false);
+        $currentPlanId = $pendingPayment?->plan_id;
+        $currentCycle = $pendingPayment?->subscription?->billing_cycle ?? 'monthly';
+    @endphp
+
+    <div class="border rounded-3 p-2 px-3 mb-3 bg-white d-flex justify-content-between align-items-center gap-2 small">
+        <div>
+            <div class="fw-semibold text-dark">
+                <i class="bi bi-arrow-repeat text-success me-1"></i>
+                Billing Mode: {{ $isAutoRenewMode ? 'Razorpay Auto-Renewal (Recommended)' : 'One-Time Manual Payment' }}
+            </div>
+            <div class="text-muted" style="font-size: 0.74rem;">
+                {{ $isAutoRenewMode ? 'Automatically renews each cycle via Razorpay with email invoices.' : 'Pay once for this period; renew manually later.' }}
+            </div>
+        </div>
+        <a href="{{ route('owner.registration.checkout', ['plan_id' => $currentPlanId, 'billing_cycle' => $currentCycle, 'auto_renew' => $isAutoRenewMode ? 0 : 1]) }}"
+           class="btn btn-sm {{ $isAutoRenewMode ? 'btn-outline-secondary' : 'btn-outline-success' }} text-nowrap">
+            {{ $isAutoRenewMode ? 'Switch to One-Time' : 'Enable Auto-Renew' }}
+        </a>
+    </div>
+
     @if ($pendingPayment)
         <div class="bg-light border rounded-3 p-3 mb-3 small">
             <div class="d-flex justify-content-between mb-1">
                 <span class="text-muted">Base Registration Fee</span>
-                <span>₹{{ number_format((float) data_get($pendingPayment->meta, 'base_registration_price', 200), 2) }}</span>
+                <span>₹{{ number_format((float) data_get($pendingPayment->meta, 'base_registration_price', 499), 2) }}</span>
             </div>
             @if ((float) data_get($pendingPayment->meta, 'services_addon_price', 0) > 0)
                 <div class="d-flex justify-content-between mb-1">
@@ -66,7 +88,11 @@
                 <span>₹{{ number_format((float) $pendingPayment->total_amount, 2) }}</span>
             </div>
             <div class="text-muted mt-1 d-flex justify-content-between align-items-center flex-wrap gap-1" style="font-size: 0.72rem;">
-                <span>Order Ref: <code>{{ $pendingPayment->razorpay_order_id }}</code></span>
+                @if (! empty($pendingPayment->razorpay_subscription_id))
+                    <span>Subscription Ref: <code>{{ $pendingPayment->razorpay_subscription_id }}</code></span>
+                @else
+                    <span>Order Ref: <code>{{ $pendingPayment->razorpay_order_id }}</code></span>
+                @endif
                 <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
                     <i class="bi bi-shield-lock-fill me-1"></i>{{ $gateway->display_name }} ({{ strtoupper($gateway->mode) }})
                 </span>
@@ -77,6 +103,7 @@
             @csrf
             <input type="hidden" name="payment_id" value="{{ $pendingPayment->id }}">
             <input type="hidden" name="razorpay_order_id" id="regRzpOrderId" value="{{ $pendingPayment->razorpay_order_id }}">
+            <input type="hidden" name="razorpay_subscription_id" id="regRzpSubscriptionId" value="{{ $pendingPayment->razorpay_subscription_id }}">
             <input type="hidden" name="razorpay_payment_id" id="regRzpPaymentId">
             <input type="hidden" name="razorpay_signature" id="regRzpSignature">
 
@@ -120,9 +147,11 @@
                 const paymentIdInput = document.getElementById('regRzpPaymentId');
                 const signatureInput = document.getElementById('regRzpSignature');
                 const orderIdInput = document.getElementById('regRzpOrderId');
+                const subscriptionIdInput = document.getElementById('regRzpSubscriptionId');
                 if (!form || !btn) return;
 
                 const originalBtnHtml = btn.innerHTML;
+                const subscriptionId = @json($pendingPayment->razorpay_subscription_id);
 
                 form.addEventListener('submit', function (e) {
                     if (paymentIdInput.value && signatureInput.value) {
@@ -138,11 +167,8 @@
 
                     const options = {
                         key: @json($gateway->key_id),
-                        amount: {{ (int) round((float) $pendingPayment->total_amount * 100) }},
-                        currency: 'INR',
                         name: @json(setting('site_name', 'YourTurf')),
                         description: @json(($pendingPayment->plan?->name ?? 'Owner Plan') . ' Activation (' . $pendingPayment->invoice_number . ')'),
-                        order_id: @json($pendingPayment->razorpay_order_id),
                         prefill: {
                             name: @json(auth()->user()?->name ?? $owner->business_name),
                             email: @json(auth()->user()?->email ?? $owner->email),
@@ -156,7 +182,12 @@
                             color: '#0F7B56',
                         },
                         handler: function (response) {
-                            orderIdInput.value = response.razorpay_order_id || orderIdInput.value;
+                            if (orderIdInput && response.razorpay_order_id) {
+                                orderIdInput.value = response.razorpay_order_id;
+                            }
+                            if (subscriptionIdInput && response.razorpay_subscription_id) {
+                                subscriptionIdInput.value = response.razorpay_subscription_id;
+                            }
                             paymentIdInput.value = response.razorpay_payment_id;
                             signatureInput.value = response.razorpay_signature;
                             btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Verifying Payment...';
@@ -172,6 +203,14 @@
                             },
                         },
                     };
+
+                    if (subscriptionId) {
+                        options.subscription_id = subscriptionId;
+                    } else {
+                        options.amount = {{ (int) round((float) $pendingPayment->total_amount * 100) }};
+                        options.currency = 'INR';
+                        options.order_id = @json($pendingPayment->razorpay_order_id);
+                    }
 
                     const rzp = new window.Razorpay(options);
                     rzp.on('payment.failed', function (resp) {

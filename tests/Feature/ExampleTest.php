@@ -83,7 +83,7 @@ class ExampleTest extends TestCase
 
         $this->assertDatabaseHas('users', ['email' => 'rahul@example.com', 'role' => 'owner']);
         $this->assertDatabaseHas('owners', ['business_name' => 'Apex Turf Club', 'status' => 'pending']);
-        $this->assertDatabaseHas('subscription_payments', ['amount' => 200.00, 'status' => 'pending']);
+        $this->assertDatabaseHas('subscription_payments', ['amount' => 499.00, 'status' => 'pending']);
 
         // Unpaid owner cannot bypass checkout to owner dashboard
         $this->get(route('owner.dashboard'))->assertRedirect(route('owner.registration.checkout'));
@@ -97,7 +97,7 @@ class ExampleTest extends TestCase
 
         $payResponse->assertRedirect(route('owner.dashboard'));
         $this->assertDatabaseHas('owners', ['business_name' => 'Apex Turf Club', 'status' => 'active']);
-        $this->assertDatabaseHas('subscription_payments', ['id' => $payment->id, 'status' => 'paid', 'total_amount' => 200.00]);
+        $this->assertDatabaseHas('subscription_payments', ['id' => $payment->id, 'status' => 'paid', 'total_amount' => 499.00]);
         $this->assertDatabaseHas('subscriptions', ['id' => $payment->subscription_id, 'status' => 'active']);
     }
 

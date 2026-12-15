@@ -75,7 +75,7 @@ class OwnerModuleTest extends TestCase
         $this->assertTrue(plan_allows('whatsapp_enabled', $owner));
 
         $payment = SubscriptionPayment::where('owner_id', $owner->id)->latest('id')->firstOrFail();
-        $this->assertSame(600.0, (float) $payment->total_amount);
+        $this->assertSame(1999.0, (float) $payment->total_amount);
 
         $this->actingAs($this->growthUser)->get(route('owner.subscription.receipt', $payment))->assertStatus(200)->assertSee($payment->invoice_number);
         $this->actingAs($this->growthUser)->get(route('owner.leads.index'))->assertStatus(200);

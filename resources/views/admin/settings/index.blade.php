@@ -94,7 +94,7 @@
                 <div class="tab-pane fade" id="pricing">
                     <div class="alert alert-light border small mb-3">
                         <i class="bi bi-info-circle text-success me-1"></i>
-                        Standard Pricing Model: Customer signup is <strong>₹0 (Free)</strong>, Turf Owner base registration is <strong>₹200</strong>, Services module add-on is <strong>₹100</strong>, and Analytics &amp; Leads add-on is <strong>₹300</strong>.
+                        Standard Pricing Model: Customer signup is <strong>₹0 (Free)</strong>, Turf Owner base registration is <strong>₹499</strong>, Services module add-on is <strong>+₹500</strong>, and Analytics &amp; Leads add-on is <strong>+₹1,000</strong>.
                     </div>
                     <div class="row g-3">
                         <div class="col-md-6">

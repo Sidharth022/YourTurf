@@ -3,7 +3,7 @@
 @section('title', setting('site_name', 'YourTurf') . ' — Turf Management SaaS & Instant Slot Booking')
 
 @push('meta')
-    <meta name="description" content="Launch your turf's branded website, manage 30-minute slot bookings, capture enquiries in a 5-stage Lead CRM, and collect verified Razorpay payments starting at ₹200/month.">
+    <meta name="description" content="Launch your turf's branded website, manage 30-minute slot bookings, capture enquiries in a 5-stage Lead CRM, and collect verified Razorpay payments starting at ₹499/month.">
     <meta property="og:title" content="{{ setting('site_name', 'YourTurf') }} — Complete Turf Business & Booking Platform">
     <meta property="og:description" content="Affordable online identity and full operations workspace for turf owners, paired with instant 24-hour slot booking for players.">
 @endpush
@@ -155,7 +155,7 @@
                         </div>
                         <div class="yt-story-body">
                             <div class="small fw-semibold text-uppercase mb-2" style="color: #0F7B56; letter-spacing: 0.06em;">
-                                With YourTurf &bull; Ready From ₹200/Month
+                                With YourTurf &bull; Ready From ₹499/Month
                             </div>
                             <h3 class="h4 fw-bold mb-3">Full control of your website, calendar, and cash flow.</h3>
                             <ul class="yt-story-list">
@@ -165,7 +165,7 @@
                                 </li>
                                 <li>
                                     <i class="bi bi-check-circle-fill text-success"></i>
-                                    <span><strong>Launch from ₹200/month instead of lakhs:</strong> Go live with your own turf page, booking calendar, and owner workspace—upgrade only when your venue grows.</span>
+                                    <span><strong>Launch from ₹499/month instead of lakhs:</strong> Go live with your own turf page, booking calendar, and owner workspace—upgrade only when your venue grows.</span>
                                 </li>
                                 <li>
                                     <i class="bi bi-check-circle-fill text-success"></i>
@@ -203,7 +203,7 @@
                         <tr>
                             <td class="fw-semibold text-dark">Cost to Go Online</td>
                             <td class="text-muted">₹50,000 – ₹2,00,000+ agency setup + hosting renewals</td>
-                            <td class="fw-semibold text-dark">Starts at ₹200/month (₹2,000/year)</td>
+                            <td class="fw-semibold text-dark">Starts at ₹499/month (₹4,990/year)</td>
                         </tr>
                         <tr>
                             <td class="fw-semibold text-dark">Booking &amp; Double-Booking Safety</td>
@@ -507,7 +507,7 @@
                     <div class="yt-kicker">Transparent SaaS Pricing</div>
                     <h2 class="yt-title-lg mb-2">Pay only for the modules your turf needs.</h2>
                     <p class="yt-prose mb-0">
-                        Built around predictable modular pricing: Base Owner Platform (₹{{ number_format((float) setting('owner_registration_fee', 200), 0) }}) + Services Module (+₹{{ number_format((float) setting('services_module_price', 100), 0) }}) + Analytics &amp; Leads CRM (+₹{{ number_format((float) setting('analytics_leads_module_price', 300), 0) }}). Player accounts are always <strong>Free (₹0)</strong>.
+                        Built around predictable modular pricing: Base Owner Platform (₹{{ number_format((float) setting('owner_registration_fee', 499), 0) }}) + Services Module (+₹{{ number_format((float) setting('services_module_price', 500), 0) }}) + Analytics &amp; Leads CRM (+₹{{ number_format((float) setting('analytics_leads_module_price', 1000), 0) }}). Player accounts are always <strong>Free (₹0)</strong>.
                     </p>
                 </div>
 
@@ -710,12 +710,12 @@
                         <div class="accordion-item yt-faq-item">
                             <h3 class="accordion-header">
                                 <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq4">
-                                    Can I upgrade from Starter Base (₹200) later?
+                                    Can I upgrade from Starter Base (₹499) later?
                                 </button>
                             </h3>
                             <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#homeFaqAccordion">
                                 <div class="accordion-body">
-                                    Yes. Start on Starter Base (₹200/month) and upgrade anytime inside your Subscription screen to Growth Services (₹300/month) for Services, Coupons, and Custom Forms, or Pro Scale (₹600/month) for Lead Tracking, Revenue Reports, WhatsApp customer alerts, and unlimited venues.
+                                    Yes. Start on Starter Base (₹499/month) and upgrade anytime inside your Subscription screen to Growth Services (₹999/month) for Services, Coupons, and Custom Forms, or Pro Scale (₹1,999/month) for Lead Tracking, Revenue Reports, WhatsApp customer alerts, and unlimited venues — with optional Razorpay auto-renewal.
                                 </div>
                             </div>
                         </div>
@@ -736,7 +736,7 @@
                         <div class="yt-kicker">Ready to Start</div>
                         <h2 class="yt-title-lg mb-2">Launch your branded turf page or book a match slot today.</h2>
                         <p class="yt-prose mb-0">
-                            Start with Starter Base (₹200/month) as a turf operator, or create a free customer account to reserve courts across verified venues.
+                            Start with Starter Base (₹499/month) as a turf operator, or create a free customer account to reserve courts across verified venues.
                         </p>
                     </div>
                     <div class="col-lg-5 d-flex flex-wrap justify-content-lg-end gap-2">

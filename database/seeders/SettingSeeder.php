@@ -34,9 +34,9 @@ class SettingSeeder extends Seeder
 
             // Pricing & Paid Owner Registration Rules
             ['key' => 'customer_registration_fee', 'value' => '0', 'group' => 'pricing', 'type' => 'number'],
-            ['key' => 'owner_registration_fee', 'value' => '200', 'group' => 'pricing', 'type' => 'number'],
-            ['key' => 'services_module_price', 'value' => '100', 'group' => 'pricing', 'type' => 'number'],
-            ['key' => 'analytics_leads_module_price', 'value' => '300', 'group' => 'pricing', 'type' => 'number'],
+            ['key' => 'owner_registration_fee', 'value' => '499', 'group' => 'pricing', 'type' => 'number'],
+            ['key' => 'services_module_price', 'value' => '500', 'group' => 'pricing', 'type' => 'number'],
+            ['key' => 'analytics_leads_module_price', 'value' => '1000', 'group' => 'pricing', 'type' => 'number'],
         ];
 
         foreach ($settings as $item) {

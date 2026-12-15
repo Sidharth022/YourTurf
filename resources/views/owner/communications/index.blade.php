@@ -18,7 +18,7 @@
                     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabWhatsapp" type="button">
                         <i class="bi bi-whatsapp text-success me-1"></i>WhatsApp Cloud API
                         @unless ($whatsappAllowed)
-                            <span class="badge bg-dark ms-1">Pro ₹600</span>
+                            <span class="badge bg-dark ms-1">Pro ₹1,999</span>
                         @endunless
                     </button>
                 </li>
@@ -111,7 +111,7 @@
                     @if (! $whatsappAllowed)
                         <div class="alert alert-warning d-flex justify-content-between align-items-center">
                             <div>
-                                <strong>Pro Scale Module Locked:</strong> Automated WhatsApp Cloud API notifications are included in the <strong>Pro Scale (₹600/mo)</strong> plan.
+                                <strong>Pro Scale Module Locked:</strong> Automated WhatsApp Cloud API notifications are included in the <strong>Pro Scale (₹1,999/mo)</strong> plan.
                             </div>
                             <a href="{{ route('owner.subscription.index') }}" class="btn btn-dark btn-sm">Upgrade Plan</a>
                         </div>

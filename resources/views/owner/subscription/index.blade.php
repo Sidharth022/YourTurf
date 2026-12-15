@@ -18,17 +18,35 @@
     <div class="card border-success mb-4">
         <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
-                <span class="badge bg-success mb-2">{{ $activeSubscription ? strtoupper($activeSubscription->status) : 'NO ACTIVE PLAN' }}</span>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge bg-success">{{ $activeSubscription ? strtoupper($activeSubscription->status) : 'NO ACTIVE PLAN' }}</span>
+                    @if ($activeSubscription?->auto_renew)
+                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">
+                            <i class="bi bi-arrow-repeat me-1"></i>Auto-Renew ON (Razorpay)
+                        </span>
+                    @endif
+                </div>
                 <h4 class="fw-bold mb-1">{{ $currentPlan?->name ?? 'Choose a YourTurf Plan' }}</h4>
                 <p class="text-muted small mb-0">
                     @if ($activeSubscription)
                         Billing Cycle: <strong>{{ ucfirst($activeSubscription->billing_cycle) }}</strong> &bull;
                         Started: {{ $activeSubscription->starts_at?->format('d M Y') ?? '—' }} &bull;
-                        Ends: {{ $activeSubscription->ends_at?->format('d M Y') ?? '—' }}
+                        {{ $activeSubscription->auto_renew ? 'Next Auto-Debit' : 'Ends' }}: {{ ($activeSubscription->next_billing_at ?? $activeSubscription->ends_at)?->format('d M Y') ?? '—' }}
+                        @if ($activeSubscription->razorpay_subscription_id)
+                            &bull; Ref: <code>{{ $activeSubscription->razorpay_subscription_id }}</code>
+                        @endif
                     @else
                         Select any modular plan below to unlock Turfs, Services, Staff, and Analytics.
                     @endif
                 </p>
+                @if ($activeSubscription && $activeSubscription->auto_renew)
+                    <form action="{{ route('owner.subscription.cancel-autorenew', $activeSubscription) }}" method="POST" class="mt-2" onsubmit="return confirm('Turn off automatic Razorpay renewal? Your plan will stay active until {{ ($activeSubscription->ends_at)?->format('d M Y') ?? 'the end of your paid cycle' }}.')">
+                        @csrf
+                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                            <i class="bi bi-x-circle me-1"></i>Cancel Auto-Renewal
+                        </button>
+                    </form>
+                @endif
             </div>
             <div class="d-flex flex-wrap gap-3 small">
                 <div class="px-3 py-2 bg-light rounded border text-center">
@@ -90,10 +108,16 @@
                         <input type="hidden" name="billing_cycle" value="monthly" class="billing-cycle-input">
                         <div class="mb-2">
                             <select name="payment_method" class="form-select form-select-sm">
-                                <option value="razorpay_upi">Razorpay UPI / QR</option>
+                                <option value="razorpay_upi">Razorpay UPI / AutoPay</option>
                                 <option value="razorpay_card">Debit / Credit Card</option>
-                                <option value="razorpay_netbanking">NetBanking</option>
+                                <option value="razorpay_netbanking">NetBanking (One-Time)</option>
                             </select>
+                        </div>
+                        <div class="form-check form-switch mb-2 small">
+                            <input class="form-check-input auto-renew-checkbox" type="checkbox" name="auto_renew" value="1" id="autoRenewPlan{{ $plan->id }}" checked>
+                            <label class="form-check-label text-muted" for="autoRenewPlan{{ $plan->id }}">
+                                Auto-Renew via Razorpay Subscription
+                            </label>
                         </div>
                         <button type="submit" class="btn {{ $isCurrent ? 'btn-outline-success' : 'btn-success' }} w-100 btn-sm">
                             {{ $isCurrent ? 'Renew ' . $plan->name : 'Switch / Upgrade to ' . $plan->name }}
@@ -191,6 +215,7 @@ document.addEventListener('DOMContentLoaded', function () {
             btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Creating Order...';
 
             const formData = new FormData(form);
+            const autoRenewChecked = Boolean(form.querySelector('.auto-renew-checkbox')?.checked);
             try {
                 const orderRes = await fetch(createOrderUrl, {
                     method: 'POST',
@@ -202,6 +227,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     body: JSON.stringify({
                         plan_id: formData.get('plan_id'),
                         billing_cycle: formData.get('billing_cycle'),
+                        auto_renew: autoRenewChecked,
                     }),
                 });
                 const orderPayload = await orderRes.json();
@@ -211,11 +237,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 const options = {
                     key: orderPayload.key_id,
-                    amount: orderPayload.amount_paise,
-                    currency: orderPayload.currency || 'INR',
                     name: orderPayload.name,
                     description: orderPayload.description,
-                    order_id: orderPayload.order_id,
                     prefill: orderPayload.prefill || {},
                     theme: { color: '#0F7B56' },
                     handler: async function (rzpResponse) {
@@ -230,7 +253,8 @@ document.addEventListener('DOMContentLoaded', function () {
                                 },
                                 body: JSON.stringify({
                                     payment_id: orderPayload.payment_id,
-                                    razorpay_order_id: rzpResponse.razorpay_order_id || orderPayload.order_id,
+                                    razorpay_order_id: rzpResponse.razorpay_order_id || orderPayload.order_id || null,
+                                    razorpay_subscription_id: rzpResponse.razorpay_subscription_id || orderPayload.subscription_id || null,
                                     razorpay_payment_id: rzpResponse.razorpay_payment_id,
                                     razorpay_signature: rzpResponse.razorpay_signature,
                                     payment_method: formData.get('payment_method'),
@@ -255,6 +279,14 @@ document.addEventListener('DOMContentLoaded', function () {
                         },
                     },
                 };
+
+                if (orderPayload.subscription_id) {
+                    options.subscription_id = orderPayload.subscription_id;
+                } else {
+                    options.amount = orderPayload.amount_paise;
+                    options.currency = orderPayload.currency || 'INR';
+                    options.order_id = orderPayload.order_id;
+                }
 
                 const rzp = new window.Razorpay(options);
                 rzp.on('payment.failed', function (resp) {

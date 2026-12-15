@@ -110,10 +110,12 @@ class AuthController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'plan_id' => ['nullable', 'exists:plans,id'],
             'billing_cycle' => ['nullable', 'in:monthly,yearly'],
+            'auto_renew' => ['nullable', 'boolean'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $user = DB::transaction(function () use ($validated, $paymentService, $reusableUnverifiedUser): User {
+        $autoRenew = $request->boolean('auto_renew', false);
+        $user = DB::transaction(function () use ($validated, $paymentService, $reusableUnverifiedUser, $autoRenew): User {
             if ($reusableUnverifiedUser) {
                 $user = $reusableUnverifiedUser;
                 $user->update([
@@ -178,7 +180,7 @@ class AuthController extends Controller
 
                     if (! $hasPendingForPlan) {
                         $billingCycle = $validated['billing_cycle'] ?? 'monthly';
-                        $paymentService->initiateOwnerRegistrationCheckout($owner, $plan, $billingCycle);
+                        $paymentService->initiateOwnerRegistrationCheckout($owner, $plan, $billingCycle, $autoRenew);
                     }
                 } else {
                     $owner->update(['status' => 'active']);

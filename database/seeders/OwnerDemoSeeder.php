@@ -70,7 +70,7 @@ class OwnerDemoSeeder extends Seeder
                 'amount_paid' => $proPlan->monthly_price,
                 'starts_at' => now()->subDays(3),
                 'ends_at' => now()->addDays(27),
-                'notes' => 'Seeded Pro Scale ₹600 subscription',
+                'notes' => 'Seeded Pro Scale ₹1,999 subscription',
             ]);
 
             SubscriptionPayment::firstOrCreate(

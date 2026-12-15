@@ -11,11 +11,17 @@ class Subscription extends Model
     protected $fillable = [
         'owner_id',
         'plan_id',
+        'razorpay_subscription_id',
+        'razorpay_plan_id',
+        'razorpay_short_url',
         'billing_cycle',
+        'auto_renew',
         'status',
         'amount_paid',
         'starts_at',
         'ends_at',
+        'next_billing_at',
+        'cancelled_at',
         'trial_ends_at',
         'assigned_by',
         'notes',
@@ -25,8 +31,11 @@ class Subscription extends Model
     {
         return [
             'amount_paid' => 'decimal:2',
+            'auto_renew' => 'boolean',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'next_billing_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'trial_ends_at' => 'datetime',
         ];
     }

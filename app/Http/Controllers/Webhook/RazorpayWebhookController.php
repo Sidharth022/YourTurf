@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Webhook;
 
 use App\Http\Controllers\Controller;
 use App\Models\BookingPayment;
+use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Services\Booking\BookingService;
 use App\Services\PaymentService;
@@ -36,7 +37,32 @@ class RazorpayWebhookController extends Controller
         $event = (string) ($payload['event'] ?? '');
         $paymentEntity = (array) data_get($payload, 'payload.payment.entity', []);
         $orderEntity = (array) data_get($payload, 'payload.order.entity', []);
+        $subscriptionEntity = (array) data_get($payload, 'payload.subscription.entity', []);
 
+        // 1. Handle Razorpay Recurring Subscriptions Auto-Renewal Webhooks
+        if (str_starts_with($event, 'subscription.')) {
+            $subId = (string) ($subscriptionEntity['id'] ?? $paymentEntity['subscription_id'] ?? '');
+
+            if (in_array($event, ['subscription.charged', 'subscription.activated', 'subscription.authenticated'], true)) {
+                $paymentService->handleWebhookSubscriptionCharged($subscriptionEntity, $paymentEntity);
+            } elseif (in_array($event, ['subscription.halted', 'subscription.pending'], true)) {
+                $reason = (string) ($paymentEntity['error_description'] ?? 'Auto-renewal charge needs attention');
+                $paymentService->handleWebhookSubscriptionHalted($subscriptionEntity, $reason);
+            } elseif (in_array($event, ['subscription.cancelled', 'subscription.completed'], true) && $subId !== '') {
+                $sub = Subscription::where('razorpay_subscription_id', $subId)->first();
+                if ($sub) {
+                    $paymentService->cancelRazorpayAutoRenew(
+                        $sub,
+                        $event === 'subscription.cancelled' ? false : true,
+                        true
+                    );
+                }
+            }
+
+            return response()->json(['status' => 'ok', 'event' => $event]);
+        }
+
+        // 2. Handle Standard One-Time Razorpay Orders & Booking Payments
         $orderId = $paymentEntity['order_id'] ?? $orderEntity['id'] ?? null;
         $paymentId = $paymentEntity['id'] ?? null;
         $rzpMethod = $paymentEntity['method'] ?? null;

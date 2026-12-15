@@ -136,10 +136,23 @@
                                 <span class="badge {{ $plan->is_active ? 'badge-active' : 'badge-draft' }}">
                                     {{ $plan->is_active ? 'Active' : 'Inactive' }}
                                 </span>
+                                @if ($plan->razorpay_monthly_plan_id || $plan->razorpay_yearly_plan_id)
+                                    <div class="text-success mt-1" style="font-size: 0.72rem;" title="{{ $plan->razorpay_monthly_plan_id }}">
+                                        <i class="bi bi-arrow-repeat"></i> Razorpay Synced
+                                    </div>
+                                @else
+                                    <div class="text-muted mt-1" style="font-size: 0.72rem;">Not synced yet</div>
+                                @endif
                             </td>
                             <td>
-                                <div class="d-flex gap-1">
+                                <div class="d-flex gap-1 flex-wrap">
                                     <a href="{{ route('admin.plans.edit', $plan) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                                    <form action="{{ route('admin.plans.sync-razorpay', $plan) }}" method="POST" class="d-inline">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-outline-success" title="Sync Monthly &amp; Yearly Auto-Renew Plans to Razorpay">
+                                            <i class="bi bi-arrow-repeat"></i> Sync RZP
+                                        </button>
+                                    </form>
                                     <form action="{{ route('admin.plans.toggle', $plan) }}" method="POST" class="d-inline">
                                         @csrf
                                         @method('PATCH')

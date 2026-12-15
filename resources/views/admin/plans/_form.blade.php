@@ -9,7 +9,7 @@
     </div>
     <div class="col-12">
         <label class="form-label small fw-semibold">Tagline</label>
-        <input type="text" name="tagline" value="{{ old('tagline', $plan?->tagline) }}" class="form-control" placeholder="Base (₹200) + Services Module (₹100)">
+        <input type="text" name="tagline" value="{{ old('tagline', $plan?->tagline) }}" class="form-control" placeholder="Base (₹499) + Services Module (+₹500)">
     </div>
     <div class="col-12">
         <label class="form-label small fw-semibold">Description</label>
@@ -21,7 +21,7 @@
 <div class="row g-3 mb-3 bg-light p-3 rounded-3 border">
     <div class="col-md-4">
         <label class="form-label small fw-semibold">Owner Base Registration (₹) *</label>
-        <input type="number" step="0.01" name="base_registration_price" id="basePriceInput" value="{{ old('base_registration_price', $plan?->base_registration_price ?? 200) }}" class="form-control calc-price" required>
+        <input type="number" step="0.01" name="base_registration_price" id="basePriceInput" value="{{ old('base_registration_price', $plan?->base_registration_price ?? 499) }}" class="form-control calc-price" required>
     </div>
     <div class="col-md-4">
         <label class="form-label small fw-semibold">Services Module Add-on (₹) *</label>
@@ -33,11 +33,11 @@
     </div>
     <div class="col-md-4">
         <label class="form-label small fw-semibold">Final Monthly Price (₹) *</label>
-        <input type="number" step="0.01" name="monthly_price" id="monthlyPriceInput" value="{{ old('monthly_price', $plan?->monthly_price ?? 200) }}" class="form-control fw-bold text-success" required>
+        <input type="number" step="0.01" name="monthly_price" id="monthlyPriceInput" value="{{ old('monthly_price', $plan?->monthly_price ?? 499) }}" class="form-control fw-bold text-success" required>
     </div>
     <div class="col-md-4">
         <label class="form-label small fw-semibold">Final Yearly Price (₹) *</label>
-        <input type="number" step="0.01" name="yearly_price" id="yearlyPriceInput" value="{{ old('yearly_price', $plan?->yearly_price ?? 2000) }}" class="form-control" required>
+        <input type="number" step="0.01" name="yearly_price" id="yearlyPriceInput" value="{{ old('yearly_price', $plan?->yearly_price ?? 4990) }}" class="form-control" required>
     </div>
     <div class="col-md-4">
         <label class="form-label small fw-semibold">Trial Days</label>
@@ -69,9 +69,9 @@
 <div class="row g-2 mb-3">
     @php
         $flags = [
-            'services_enabled' => 'Services Module (₹100 tier)',
-            'analytics_enabled' => 'Analytics Module (₹300 tier)',
-            'leads_enabled' => 'Lead CRM Pipeline (₹300 tier)',
+            'services_enabled' => 'Services Module (+₹500 tier)',
+            'analytics_enabled' => 'Analytics Module (+₹1,000 tier)',
+            'leads_enabled' => 'Lead CRM Pipeline (+₹1,000 tier)',
             'custom_forms_enabled' => 'Dynamic Booking Form Builder',
             'coupons_enabled' => 'Promo Coupons',
             'whatsapp_enabled' => 'WhatsApp Cloud API',

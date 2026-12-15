@@ -74,7 +74,7 @@
                             @yield('hero_title', 'Precision operations for modern turf venues.')
                         </h2>
                         <p class="small text-white-50 mb-4">
-                            @yield('hero_subtitle', 'Players join free (₹0) to explore turfs, save favourites, and share reviews. Venue Owners unlock 24h scheduling & CRM from ₹200/mo.')
+                            @yield('hero_subtitle', 'Players join free (₹0) to explore turfs, save favourites, and share reviews. Venue Owners unlock 24h scheduling & CRM from ₹499/mo.')
                         </p>
                         <div class="d-flex justify-content-between align-items-center pt-3 border-top border-white border-opacity-25 small text-white-50">
                             <span>{{ setting('footer_text', '© 2026 SaimanTech • YourTurf') }}</span>

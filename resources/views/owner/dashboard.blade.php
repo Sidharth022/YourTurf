@@ -135,14 +135,14 @@
                 <div class="card-body small d-grid gap-2">
                     @php
                         $modules = [
-                            ['label' => 'Turf Setup Wizard & 24h Slots', 'enabled' => true, 'tier' => 'Base ₹200'],
-                            ['label' => 'Staff & Attendance Log', 'enabled' => true, 'tier' => 'Base ₹200'],
-                            ['label' => 'Services Module', 'enabled' => plan_allows('services_enabled', $owner), 'tier' => 'Growth ₹300'],
-                            ['label' => 'Dynamic Booking Form Builder', 'enabled' => plan_allows('custom_forms_enabled', $owner), 'tier' => 'Growth ₹300'],
-                            ['label' => 'Promo Coupons', 'enabled' => plan_allows('coupons_enabled', $owner), 'tier' => 'Growth ₹300'],
-                            ['label' => '5-Stage Leads CRM Pipeline', 'enabled' => plan_allows('leads_enabled', $owner), 'tier' => 'Pro ₹600'],
-                            ['label' => 'Analytics & CSV Reports', 'enabled' => plan_allows('analytics_enabled', $owner), 'tier' => 'Pro ₹600'],
-                            ['label' => 'WhatsApp Cloud API', 'enabled' => plan_allows('whatsapp_enabled', $owner), 'tier' => 'Pro ₹600'],
+                            ['label' => 'Turf Setup Wizard & 24h Slots', 'enabled' => true, 'tier' => 'Base ₹499'],
+                            ['label' => 'Staff & Attendance Log', 'enabled' => true, 'tier' => 'Base ₹499'],
+                            ['label' => 'Services Module', 'enabled' => plan_allows('services_enabled', $owner), 'tier' => 'Growth ₹999'],
+                            ['label' => 'Dynamic Booking Form Builder', 'enabled' => plan_allows('custom_forms_enabled', $owner), 'tier' => 'Growth ₹999'],
+                            ['label' => 'Promo Coupons', 'enabled' => plan_allows('coupons_enabled', $owner), 'tier' => 'Growth ₹999'],
+                            ['label' => '5-Stage Leads CRM Pipeline', 'enabled' => plan_allows('leads_enabled', $owner), 'tier' => 'Pro ₹1,999'],
+                            ['label' => 'Analytics & CSV Reports', 'enabled' => plan_allows('analytics_enabled', $owner), 'tier' => 'Pro ₹1,999'],
+                            ['label' => 'WhatsApp Cloud API', 'enabled' => plan_allows('whatsapp_enabled', $owner), 'tier' => 'Pro ₹1,999'],
                         ];
                     @endphp
                     @foreach ($modules as $mod)
@@ -159,7 +159,7 @@
 
                     @if (! plan_allows('leads_enabled', $owner))
                         <a href="{{ route('owner.subscription.index') }}" class="btn btn-success btn-sm mt-2">
-                            <i class="bi bi-rocket-takeoff me-1"></i>Unlock All Modules (Pro Scale ₹600)
+                            <i class="bi bi-rocket-takeoff me-1"></i>Unlock All Modules (Pro Scale ₹1,999)
                         </a>
                     @endif
                 </div>

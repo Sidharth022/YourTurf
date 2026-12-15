@@ -47,7 +47,7 @@
                         <div class="yt-why-point">
                             <span class="yt-why-num-badge">01</span>
                             <div>
-                                <h4>Launch From ₹200/Month Instead of Paying Agencies Lakhs</h4>
+                                <h4>Launch From ₹499/Month Instead of Paying Agencies Lakhs</h4>
                                 <p>Skip heavy agency design quotes and waiting weeks on developers. Complete a guided 6-step setup and bring your turf online the very same day.</p>
                             </div>
                         </div>

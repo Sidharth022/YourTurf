@@ -33,19 +33,31 @@ class RegistrationPaymentController extends Controller
             ->latest('id')
             ->first();
 
-        // Allow owner to switch plan before paying
-        if ($request->filled('plan_id')) {
-            $chosenPlan = Plan::where('is_active', true)->find($request->integer('plan_id'));
+        // Allow owner to switch plan, cycle, or auto-renew mode before paying
+        if ($request->filled('plan_id') || $request->has('auto_renew') || $request->filled('billing_cycle')) {
+            $chosenPlan = $request->filled('plan_id')
+                ? Plan::where('is_active', true)->find($request->integer('plan_id'))
+                : ($pendingPayment?->plan ?? $plans->first());
             $cycle = in_array($request->string('billing_cycle')->toString(), ['monthly', 'yearly'], true)
                 ? $request->string('billing_cycle')->toString()
-                : 'monthly';
+                : ($pendingPayment?->subscription?->billing_cycle ?? 'monthly');
+            $wantAutoRenew = $request->has('auto_renew')
+                ? $request->boolean('auto_renew')
+                : (bool) ($pendingPayment?->subscription?->auto_renew ?? false);
 
-            if ($chosenPlan && (! $pendingPayment || $pendingPayment->plan_id !== $chosenPlan->id || $pendingPayment->subscription?->billing_cycle !== $cycle)) {
+            $needsRefresh = $chosenPlan && (
+                ! $pendingPayment
+                || (int) $pendingPayment->plan_id !== (int) $chosenPlan->id
+                || ($pendingPayment->subscription?->billing_cycle ?? 'monthly') !== $cycle
+                || (bool) ($pendingPayment->subscription?->auto_renew ?? false) !== $wantAutoRenew
+            );
+
+            if ($needsRefresh) {
                 if ($pendingPayment) {
-                    $pendingPayment->update(['status' => 'failed', 'failure_reason' => 'Switched plan before payment']);
-                    $pendingPayment->subscription?->update(['status' => 'cancelled']);
+                    $pendingPayment->update(['status' => 'failed', 'failure_reason' => 'Switched plan or billing mode before payment']);
+                    $pendingPayment->subscription?->update(['status' => 'cancelled', 'auto_renew' => false]);
                 }
-                $pendingPayment = $paymentService->initiateOwnerRegistrationCheckout($owner, $chosenPlan, $cycle);
+                $pendingPayment = $paymentService->initiateOwnerRegistrationCheckout($owner, $chosenPlan, $cycle, $wantAutoRenew);
             }
         }
 
@@ -76,6 +88,7 @@ class RegistrationPaymentController extends Controller
             'payment_id' => ['required', 'exists:subscription_payments,id'],
             'payment_method' => ['required', 'in:razorpay_upi,razorpay_card,razorpay_netbanking'],
             'razorpay_order_id' => ['nullable', 'string', 'max:120'],
+            'razorpay_subscription_id' => ['nullable', 'string', 'max:120'],
             'razorpay_payment_id' => ['nullable', 'string', 'max:120'],
             'razorpay_signature' => ['nullable', 'string', 'max:255'],
         ]);
@@ -85,26 +98,46 @@ class RegistrationPaymentController extends Controller
             ->where('status', 'pending')
             ->firstOrFail();
 
-        $requiresLiveSignature = $paymentService->isLiveCheckoutConfigured()
-            && ! str_starts_with((string) $payment->razorpay_order_id, 'order_test_');
+        $isSubFlow = ! empty($payment->razorpay_subscription_id);
+        $isSandboxRef = $isSubFlow
+            ? str_starts_with((string) $payment->razorpay_subscription_id, 'sub_test_')
+            : str_starts_with((string) $payment->razorpay_order_id, 'order_test_');
+
+        $requiresLiveSignature = $paymentService->isLiveCheckoutConfigured() && ! $isSandboxRef;
 
         if ($requiresLiveSignature) {
             if (empty($validated['razorpay_payment_id']) || empty($validated['razorpay_signature'])) {
                 return back()->with('error', 'Please complete the Razorpay checkout popup to verify your payment.');
             }
 
-            if (! empty($validated['razorpay_order_id']) && $validated['razorpay_order_id'] !== $payment->razorpay_order_id) {
-                return back()->with('error', 'Razorpay order ID mismatch detected. Please retry.');
-            }
+            if ($isSubFlow) {
+                if (! empty($validated['razorpay_subscription_id']) && $validated['razorpay_subscription_id'] !== $payment->razorpay_subscription_id) {
+                    return back()->with('error', 'Razorpay subscription ID mismatch detected. Please retry.');
+                }
 
-            if (! $paymentService->verifySignature(
-                (string) $payment->razorpay_order_id,
-                $validated['razorpay_payment_id'],
-                $validated['razorpay_signature']
-            )) {
-                $payment->update(['failure_reason' => 'Signature verification failed']);
+                if (! $paymentService->verifySubscriptionSignature(
+                    $validated['razorpay_payment_id'],
+                    (string) $payment->razorpay_subscription_id,
+                    $validated['razorpay_signature']
+                )) {
+                    $payment->update(['failure_reason' => 'Subscription signature verification failed']);
 
-                return back()->with('error', 'Payment signature verification failed. Please retry.');
+                    return back()->with('error', 'Subscription signature verification failed. Please retry.');
+                }
+            } else {
+                if (! empty($validated['razorpay_order_id']) && $validated['razorpay_order_id'] !== $payment->razorpay_order_id) {
+                    return back()->with('error', 'Razorpay order ID mismatch detected. Please retry.');
+                }
+
+                if (! $paymentService->verifySignature(
+                    (string) $payment->razorpay_order_id,
+                    $validated['razorpay_payment_id'],
+                    $validated['razorpay_signature']
+                )) {
+                    $payment->update(['failure_reason' => 'Signature verification failed']);
+
+                    return back()->with('error', 'Payment signature verification failed. Please retry.');
+                }
             }
 
             $rzpPayment = $paymentService->ensurePaymentCaptured(
@@ -117,11 +150,18 @@ class RegistrationPaymentController extends Controller
             );
         } else {
             if (! empty($validated['razorpay_payment_id']) && ! empty($validated['razorpay_signature'])) {
-                if (! $paymentService->verifySignature(
-                    (string) $payment->razorpay_order_id,
-                    $validated['razorpay_payment_id'],
-                    $validated['razorpay_signature']
-                )) {
+                $sigValid = $isSubFlow
+                    ? $paymentService->verifySubscriptionSignature(
+                        $validated['razorpay_payment_id'],
+                        (string) $payment->razorpay_subscription_id,
+                        $validated['razorpay_signature']
+                    )
+                    : $paymentService->verifySignature(
+                        (string) $payment->razorpay_order_id,
+                        $validated['razorpay_payment_id'],
+                        $validated['razorpay_signature']
+                    );
+                if (! $sigValid) {
                     return back()->with('error', 'Payment signature verification failed. Please retry.');
                 }
             }

@@ -14,6 +14,8 @@ class SubscriptionPayment extends Model
         'invoice_number',
         'transaction_id',
         'razorpay_order_id',
+        'razorpay_subscription_id',
+        'razorpay_invoice_id',
         'razorpay_payment_id',
         'razorpay_signature',
         'amount',

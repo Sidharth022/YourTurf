@@ -64,7 +64,12 @@
                                 <span class="fw-semibold">{{ $sub->plan?->name ?? '—' }}</span>
                                 <div class="small text-muted">₹{{ number_format((float) ($sub->plan?->monthly_price ?? 0), 0) }}/mo</div>
                             </td>
-                            <td>{{ ucfirst($sub->billing_cycle) }}</td>
+                            <td>
+                                {{ ucfirst($sub->billing_cycle) }}
+                                @if ($sub->auto_renew)
+                                    <div><span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">Auto-Renew</span></div>
+                                @endif
+                            </td>
                             <td class="fw-semibold">{{ format_currency($sub->amount_paid) }}</td>
                             <td>
                                 @php

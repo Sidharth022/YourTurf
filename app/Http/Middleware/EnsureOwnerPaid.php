@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureOwnerPaid
 {
     /**
-     * Ensure newly self-registered Turf Owners complete their paid registration fee (₹200+) before entering the dashboard.
+     * Ensure Turf Owners have completed registration AND hold an active (non-expired) subscription plan.
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -21,11 +21,27 @@ class EnsureOwnerPaid
 
             if ($owner && $owner->status === 'pending') {
                 return redirect()->route('owner.registration.checkout')
-                    ->with('info', 'Please complete your Turf Owner registration payment (starts at ₹200) to activate your portal.');
+                    ->with('info', 'Please complete your Turf Owner registration payment (starts at ₹499/mo) to activate your portal.');
             }
 
             if ($owner && $owner->status === 'suspended') {
                 abort(403, 'Your owner account is currently suspended. Please contact SaimanTech support.');
+            }
+
+            if (
+                $owner
+                && ! $request->routeIs('owner.subscription.*', 'owner.registration.*')
+                && $owner->activeSubscription() === null
+            ) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'ok' => false,
+                        'message' => 'Your subscription plan has expired or is inactive. Please renew a plan first.',
+                    ], 402);
+                }
+
+                return redirect()->route('owner.subscription.index')
+                    ->with('error', 'Your subscription plan has expired or is inactive. Renew or choose a plan to restore portal and booking access.');
             }
         }
 

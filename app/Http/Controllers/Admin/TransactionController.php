@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BookingRefund;
 use App\Models\Plan;
 use App\Models\SubscriptionPayment;
+use App\Services\Booking\BookingService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -40,9 +43,16 @@ class TransactionController extends Controller
             'pending_amount' => (float) SubscriptionPayment::where('status', 'pending')->sum('total_amount'),
             'paid_count' => SubscriptionPayment::where('status', 'paid')->count(),
             'failed_count' => SubscriptionPayment::where('status', 'failed')->count(),
+            'failed_refunds_count' => BookingRefund::whereIn('status', ['failed', 'pending'])->count(),
         ];
 
-        return view('admin.transactions.index', compact('payments', 'plans', 'summary'));
+        $refunds = BookingRefund::with(['booking:id,booking_reference,turf_id', 'owner:id,business_name', 'user:id,name,email'])
+            ->orderByRaw("CASE WHEN status = 'failed' THEN 0 WHEN status = 'pending' THEN 1 ELSE 2 END")
+            ->latest('id')
+            ->take(25)
+            ->get();
+
+        return view('admin.transactions.index', compact('payments', 'plans', 'summary', 'refunds'));
     }
 
     public function show(SubscriptionPayment $payment): View
@@ -50,5 +60,18 @@ class TransactionController extends Controller
         $payment->load(['owner.user', 'plan', 'subscription']);
 
         return view('admin.transactions.receipt', compact('payment'));
+    }
+
+    public function retryRefund(BookingRefund $refund, BookingService $bookingService): RedirectResponse
+    {
+        $updated = $bookingService->retryBookingRefund($refund);
+
+        if ($updated->status === 'processed') {
+            return back()->with('success', "Refund {$updated->refund_reference} succeeded ({$updated->gateway_refund_id}).");
+        }
+
+        $err = (string) (data_get($updated->meta, 'error') ?: 'Gateway rejected refund retry.');
+
+        return back()->with('error', "Refund {$updated->refund_reference} still failed: {$err}");
     }
 }

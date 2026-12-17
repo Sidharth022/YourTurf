@@ -22,6 +22,7 @@ class Subscription extends Model
         'ends_at',
         'next_billing_at',
         'cancelled_at',
+        'expiry_reminder_sent_at',
         'trial_ends_at',
         'assigned_by',
         'notes',
@@ -36,6 +37,7 @@ class Subscription extends Model
             'ends_at' => 'datetime',
             'next_billing_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'expiry_reminder_sent_at' => 'datetime',
             'trial_ends_at' => 'datetime',
         ];
     }

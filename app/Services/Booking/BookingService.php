@@ -5,6 +5,7 @@ namespace App\Services\Booking;
 use App\Models\Booking;
 use App\Models\BookingAddon;
 use App\Models\BookingPayment;
+use App\Models\BookingRefund;
 use App\Models\BookingSlot;
 use App\Models\CommunicationLog;
 use App\Models\Coupon;
@@ -13,6 +14,7 @@ use App\Models\Owner;
 use App\Models\Turf;
 use App\Models\TurfAddon;
 use App\Models\TurfCategory;
+use App\Models\TurfSlotBlock;
 use App\Models\User;
 use App\Services\MailNotificationService;
 use App\Services\PaymentService;
@@ -145,6 +147,45 @@ class BookingService
         return DB::transaction(function () use ($turf, $customer, $data, $bookingDate, $groundId, $slotKeys, $isManual): Booking {
             // Lock venue row to serialize overlapping slot holds/bookings cleanly
             $lockedTurf = Turf::where('id', $turf->id)->lockForUpdate()->firstOrFail();
+
+            if (! $isManual) {
+                $owner = $lockedTurf->owner;
+                if (! $owner || $owner->status !== 'active' || ! $owner->activeSubscription()) {
+                    throw ValidationException::withMessages([
+                        'booking_date' => 'This venue is temporarily unavailable for online reservations (plan renewal pending).',
+                    ]);
+                }
+            }
+
+            $maxAdvanceDays = max(1, (int) ($lockedTurf->max_advance_days ?: 30));
+            if (! $isManual && $bookingDate->gt(now()->addDays($maxAdvanceDays)->endOfDay())) {
+                throw ValidationException::withMessages([
+                    'booking_date' => "Advance bookings for this venue are open up to {$maxAdvanceDays} days ahead.",
+                ]);
+            }
+
+            if (! $isManual && $customer) {
+                $activeUnpaidReservations = Booking::query()
+                    ->where('user_id', $customer->id)
+                    ->where(function ($q) {
+                        $q->where(function ($heldQ) {
+                            $heldQ->where('status', 'held')->where('hold_expires_at', '>', now());
+                        })->orWhere(function ($pendingOfflineQ) {
+                            $pendingOfflineQ->where('status', 'pending')
+                                ->where('booking_type', 'online')
+                                ->where('payment_option', 'offline_turf')
+                                ->where('paid_amount', '<=', 0)
+                                ->where('ends_at', '>', now());
+                        });
+                    })
+                    ->count();
+
+                if ($activeUnpaidReservations >= 3) {
+                    throw ValidationException::withMessages([
+                        'slot_keys' => 'You already have 3 active unpaid holds/reservations awaiting confirmation or payment. Please complete or cancel one first.',
+                    ]);
+                }
+            }
 
             $this->availability->releaseExpiredHolds($lockedTurf->id);
 
@@ -381,6 +422,17 @@ class BookingService
                 if (! $candidate || $candidate->computedStatus() !== 'active') {
                     throw ValidationException::withMessages(['coupon_code' => "Promo code {$code} is invalid or expired."]);
                 }
+                if ($candidate->per_user_limit && $booking->user_id) {
+                    $userUses = Booking::query()
+                        ->where('coupon_id', $candidate->id)
+                        ->where('user_id', $booking->user_id)
+                        ->where('id', '!=', $booking->id)
+                        ->whereNotIn('status', ['cancelled', 'expired'])
+                        ->count();
+                    if ($userUses >= (int) $candidate->per_user_limit) {
+                        throw ValidationException::withMessages(['coupon_code' => "You have already reached the usage limit for promo code {$code}."]);
+                    }
+                }
                 if ($grossSubtotal < (float) $candidate->min_order_amount) {
                     throw ValidationException::withMessages([
                         'coupon_code' => "Promo code {$code} requires a minimum booking of ₹" . number_format((float) $candidate->min_order_amount, 0) . '.',
@@ -429,7 +481,8 @@ class BookingService
      */
     public function prepareRazorpayBookingOrder(Booking $booking, string $paymentOption, string $method = 'razorpay_upi'): array
     {
-        return DB::transaction(function () use ($booking, $paymentOption, $method): array {
+        // Step 1: Fast DB lock to verify hold/availability, extend payment hold window, and compute charge amount
+        $context = DB::transaction(function () use ($booking, $paymentOption, $method): array {
             $booking = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
             $turf = Turf::where('id', $booking->turf_id)->lockForUpdate()->firstOrFail();
 
@@ -478,6 +531,12 @@ class BookingService
                 ]);
             }
 
+            // Extend temporary hold when Checkout starts so slow UPI flows do not lapse mid-payment
+            $extendedHold = now()->addMinutes(max(15, (int) ($turf->hold_minutes ?: 10)));
+            if (! $booking->hold_expires_at || $booking->hold_expires_at->lt($extendedHold)) {
+                $booking->update(['hold_expires_at' => $extendedHold]);
+            }
+
             $total = (float) $booking->total_amount;
             $advancePct = max(0, min(100, (int) ($turf->advance_percent ?? 0)));
             if ($isOnArrivalDeposit) {
@@ -490,24 +549,43 @@ class BookingService
                 $orderNote = $isAdvance ? "Pending {$advancePct}% Razorpay advance order" : 'Pending full Razorpay order';
             }
 
-            $order = $this->paymentService->createOrder($chargeAmount, $booking->booking_reference, [
-                'booking_id' => $booking->id,
-                'booking_reference' => $booking->booking_reference,
-                'turf_id' => $turf->id,
-                'owner_id' => $turf->owner_id,
-                'payment_option' => $paymentOption,
-            ]);
+            return [
+                'booking' => $booking,
+                'turf' => $turf,
+                'chargeAmount' => $chargeAmount,
+                'isAdvance' => $isAdvance,
+                'orderNote' => $orderNote,
+            ];
+        });
 
-            // Mark previous abandoned pending online orders for this booking as failed before storing the new order
-            BookingPayment::where('booking_id', $booking->id)
+        /** @var Booking $bookingModel */
+        $bookingModel = $context['booking'];
+        /** @var Turf $turf */
+        $turf = $context['turf'];
+        $chargeAmount = (float) $context['chargeAmount'];
+        $isAdvance = (bool) $context['isAdvance'];
+        $orderNote = (string) $context['orderNote'];
+
+        // Step 2: Execute external Razorpay HTTP call OUTSIDE DB row locks
+        $order = $this->paymentService->createOrder($chargeAmount, $bookingModel->booking_reference, [
+            'booking_id' => $bookingModel->id,
+            'booking_reference' => $bookingModel->booking_reference,
+            'turf_id' => $turf->id,
+            'owner_id' => $turf->owner_id,
+            'payment_option' => $paymentOption,
+        ]);
+
+        // Step 3: Fast DB write to store pending gateway order
+        DB::transaction(function () use ($bookingModel, $order, $chargeAmount, $method, $isAdvance, $orderNote): void {
+            BookingPayment::where('booking_id', $bookingModel->id)
                 ->where('status', 'pending')
                 ->whereNotNull('gateway_order_id')
                 ->update(['status' => 'failed', 'failure_reason' => 'Replaced by new checkout attempt']);
 
             BookingPayment::create([
-                'booking_id' => $booking->id,
-                'owner_id' => $booking->owner_id,
-                'user_id' => $booking->user_id,
+                'booking_id' => $bookingModel->id,
+                'owner_id' => $bookingModel->owner_id,
+                'user_id' => $bookingModel->user_id,
                 'payment_reference' => $this->nextPaymentReference(),
                 'gateway_order_id' => $order['order_id'],
                 'amount' => $chargeAmount,
@@ -516,23 +594,23 @@ class BookingService
                 'status' => 'pending',
                 'notes' => $orderNote,
             ]);
-
-            return [
-                'ok' => true,
-                'order_id' => $order['order_id'],
-                'key_id' => $order['key_id'],
-                'amount_paise' => $order['amount_paise'],
-                'currency' => $order['currency'],
-                'charge_amount' => $chargeAmount,
-                'name' => $turf->name,
-                'description' => "Booking {$booking->booking_reference} ({$booking->durationLabel()})",
-                'prefill' => [
-                    'name' => $booking->customer_name,
-                    'email' => $booking->customer_email ?: '',
-                    'contact' => $booking->customer_phone ?: '',
-                ],
-            ];
         });
+
+        return [
+            'ok' => true,
+            'order_id' => $order['order_id'],
+            'key_id' => $order['key_id'],
+            'amount_paise' => $order['amount_paise'],
+            'currency' => $order['currency'],
+            'charge_amount' => $chargeAmount,
+            'name' => $turf->name,
+            'description' => "Booking {$bookingModel->booking_reference} ({$bookingModel->durationLabel()})",
+            'prefill' => [
+                'name' => $bookingModel->customer_name,
+                'email' => $bookingModel->customer_email ?: '',
+                'contact' => $bookingModel->customer_phone ?: '',
+            ],
+        ];
     }
 
     /**
@@ -548,36 +626,43 @@ class BookingService
         ?string $razorpayPaymentId = null,
         ?string $razorpaySignature = null
     ): Booking {
-        $finalized = DB::transaction(function () use ($booking, $paymentOption, $method, $razorpayOrderId, $razorpayPaymentId, $razorpaySignature): Booking {
+        $lateCaptureRefund = null;
+        $preFetchedRzpData = null;
+
+        // Execute gateway payment fetch/capture HTTP calls BEFORE acquiring DB row locks
+        $isOfflineEarly = $paymentOption === 'offline_turf'
+            && in_array($method, ['offline_cash', 'offline_upi', 'bank_transfer'], true);
+
+        if (
+            ! $isOfflineEarly
+            && $this->paymentService->isLiveCheckoutConfigured()
+            && ! empty($razorpayOrderId)
+            && ! empty($razorpayPaymentId)
+            && ! empty($razorpaySignature)
+            && $this->paymentService->verifySignature($razorpayOrderId, $razorpayPaymentId, $razorpaySignature)
+        ) {
+            $orderAmt = (float) (BookingPayment::where('booking_id', $booking->id)
+                ->where('gateway_order_id', $razorpayOrderId)
+                ->value('amount') ?? $booking->total_amount);
+
+            $preFetchedRzpData = $this->paymentService->ensurePaymentCaptured(
+                $razorpayPaymentId,
+                (int) round($orderAmt * 100)
+            );
+        }
+
+        $finalized = DB::transaction(function () use (
+            $booking,
+            $paymentOption,
+            $method,
+            $razorpayOrderId,
+            $razorpayPaymentId,
+            $razorpaySignature,
+            $preFetchedRzpData,
+            &$lateCaptureRefund
+        ): ?Booking {
             $booking = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
             $turf = Turf::where('id', $booking->turf_id)->lockForUpdate()->firstOrFail();
-
-            if ($booking->status !== 'held' || $booking->isHoldExpired()) {
-                $this->availability->releaseExpiredHolds($turf->id);
-                throw ValidationException::withMessages([
-                    'payment' => 'Your temporary slot hold expired before payment completion. Please pick slots again.',
-                ]);
-            }
-
-            // Recheck conflict invariant inside locked transaction before committing
-            $conflictExists = BookingSlot::query()
-                ->where('turf_id', $turf->id)
-                ->where('booking_id', '!=', $booking->id)
-                ->whereIn('status', ['held', 'booked'])
-                ->where('slot_start_at', '<', $booking->ends_at)
-                ->where('slot_end_at', '>', $booking->starts_at)
-                ->when($booking->ground_id, function ($q) use ($booking) {
-                    $q->where(function ($sub) use ($booking) {
-                        $sub->whereNull('ground_id')->orWhere('ground_id', $booking->ground_id);
-                    });
-                })
-                ->exists();
-
-            if ($conflictExists) {
-                throw ValidationException::withMessages([
-                    'payment' => 'Slot availability changed while waiting. Please select fresh slots.',
-                ]);
-            }
 
             $total = (float) $booking->total_amount;
             $onArrivalMinPct = $turf->onArrivalMinPercent();
@@ -604,6 +689,105 @@ class BookingService
             }
             if (! $isOfflineOption && ! $isOfflineMethod && ! $turf->online_payment_enabled) {
                 throw ValidationException::withMessages(['method' => 'Online payment is disabled for this venue.']);
+            }
+
+            $isExpiredOrNotHeld = $booking->status !== 'held' || $booking->isHoldExpired();
+            $hasVerifiedGatewayCapture = ! $isPureOffline
+                && $this->paymentService->isLiveCheckoutConfigured()
+                && ! empty($razorpayOrderId)
+                && ! empty($razorpayPaymentId)
+                && ! empty($razorpaySignature);
+
+            // Handle hold expiry carefully: never drop a customer's paid Razorpay transaction silently
+            if ($isExpiredOrNotHeld) {
+                if ($hasVerifiedGatewayCapture) {
+                    $pendingOrder = BookingPayment::where('booking_id', $booking->id)
+                        ->where('gateway_order_id', $razorpayOrderId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (
+                        $pendingOrder
+                        && $this->paymentService->verifySignature($razorpayOrderId, $razorpayPaymentId, $razorpaySignature)
+                        && in_array($booking->status, ['held', 'expired'], true)
+                    ) {
+                        if ($this->tryRecoverExpiredBookingSlotsLocked($booking, $turf)) {
+                            $booking->refresh();
+                        } else {
+                            // Slots were already booked by someone else after hold expired: prepare auto-refund outside DB lock
+                            $pendingOrder->update([
+                                'gateway_payment_id' => $razorpayPaymentId,
+                                'gateway_signature' => $razorpaySignature,
+                                'status' => 'failed',
+                                'failure_reason' => 'Hold expired and slots were reserved by another player; refund initiated',
+                            ]);
+
+                            $lateCaptureRefund = [
+                                'booking' => $booking,
+                                'payment' => $pendingOrder,
+                                'payment_id' => $razorpayPaymentId,
+                                'amount' => (float) $pendingOrder->amount,
+                                'reason' => 'Hold expired during payment; slots no longer available',
+                            ];
+
+                            return null;
+                        }
+                    } else {
+                        $this->availability->releaseExpiredHolds($turf->id);
+                        throw ValidationException::withMessages([
+                            'payment' => 'Your temporary slot hold expired before payment verification. Please pick slots again.',
+                        ]);
+                    }
+                } else {
+                    $this->availability->releaseExpiredHolds($turf->id);
+                    throw ValidationException::withMessages([
+                        'payment' => 'Your temporary slot hold expired before payment completion. Please pick slots again.',
+                    ]);
+                }
+            }
+
+            // Recheck conflict invariant inside locked transaction before committing
+            $conflictExists = BookingSlot::query()
+                ->where('turf_id', $turf->id)
+                ->where('booking_id', '!=', $booking->id)
+                ->whereIn('status', ['held', 'booked'])
+                ->where('slot_start_at', '<', $booking->ends_at)
+                ->where('slot_end_at', '>', $booking->starts_at)
+                ->when($booking->ground_id, function ($q) use ($booking) {
+                    $q->where(function ($sub) use ($booking) {
+                        $sub->whereNull('ground_id')->orWhere('ground_id', $booking->ground_id);
+                    });
+                })
+                ->exists();
+
+            if ($conflictExists) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Slot availability changed while waiting. Please select fresh slots.',
+                ]);
+            }
+
+            // Re-validate Coupon quota atomically under lock right before finalizing
+            $lockedCoupon = null;
+            if ($booking->coupon_id) {
+                $lockedCoupon = Coupon::where('id', $booking->coupon_id)->lockForUpdate()->first();
+                if (! $lockedCoupon || $lockedCoupon->computedStatus() !== 'active') {
+                    throw ValidationException::withMessages([
+                        'coupon_code' => 'The applied promo coupon is no longer available or has reached its usage limit.',
+                    ]);
+                }
+                if ($lockedCoupon->per_user_limit && $booking->user_id) {
+                    $userUses = Booking::query()
+                        ->where('coupon_id', $lockedCoupon->id)
+                        ->where('user_id', $booking->user_id)
+                        ->where('id', '!=', $booking->id)
+                        ->whereNotIn('status', ['cancelled', 'expired'])
+                        ->count();
+                    if ($userUses >= (int) $lockedCoupon->per_user_limit) {
+                        throw ValidationException::withMessages([
+                            'coupon_code' => 'You have already reached the per-user usage limit for this promo coupon.',
+                        ]);
+                    }
+                }
             }
 
             if ($isPureOffline) {
@@ -674,10 +858,7 @@ class BookingService
                         ]);
                     }
 
-                    $rzpData = $this->paymentService->ensurePaymentCaptured(
-                        $razorpayPaymentId,
-                        (int) round($chargeAmount * 100)
-                    );
+                    $rzpData = $preFetchedRzpData;
                     $resolvedMethod = $this->paymentService->mapRazorpayMethod(
                         $rzpData['method'] ?? null,
                         in_array($method, ['razorpay_upi', 'razorpay_card', 'razorpay_netbanking'], true) ? $method : 'razorpay_upi'
@@ -694,6 +875,8 @@ class BookingService
                         'notes' => $depositNote,
                     ]);
                 } else {
+                    $this->paymentService->assertCheckoutConfiguredOrThrow();
+
                     $order = $this->paymentService->createOrder($chargeAmount, $booking->booking_reference, [
                         'booking_id' => $booking->id,
                         'turf_id' => $turf->id,
@@ -731,24 +914,28 @@ class BookingService
 
             $booking->slots()->update(['status' => 'booked']);
 
-            if ($booking->coupon) {
-                $booking->coupon->increment('used_count');
+            if ($lockedCoupon) {
+                $lockedCoupon->increment('used_count');
             }
-
-            CommunicationLog::create([
-                'owner_id' => $booking->owner_id,
-                'channel' => 'email',
-                'recipient' => $booking->customer_email ?: $booking->customer_phone,
-                'template_name' => 'Booking Confirmation',
-                'subject' => "Booking {$booking->booking_reference} ({$turf->name})",
-                'status' => 'sent',
-                'sent_at' => now(),
-            ]);
 
             activity_log('booking.confirmed', "Finalized booking {$booking->booking_reference} ({$booking->status})", $booking, $booking->owner_id);
 
             return $booking->fresh(['slots', 'addons', 'payments', 'turf', 'ground']);
         });
+
+        if ($lateCaptureRefund !== null) {
+            $refund = $this->executeAutomaticRefund(
+                $lateCaptureRefund['booking'],
+                $lateCaptureRefund['payment'],
+                $lateCaptureRefund['payment_id'],
+                $lateCaptureRefund['amount'],
+                $lateCaptureRefund['reason']
+            );
+
+            throw ValidationException::withMessages([
+                'payment' => "Your hold had expired and those slots were just booked by another player. An automatic Razorpay refund ({$refund->refund_reference}) of ₹" . number_format((float) $refund->amount, 2) . ' has been initiated.',
+            ]);
+        }
 
         $this->mails->sendBookingLifecycle($finalized, $finalized->status === 'confirmed' ? 'confirmed' : 'pending');
 
@@ -761,20 +948,89 @@ class BookingService
     public function confirmPaidGatewayOrderFromWebhook(
         BookingPayment $bookingPayment,
         ?string $gatewayPaymentId = null,
-        ?string $rzpMethod = null
+        ?string $rzpMethod = null,
+        ?int $amountPaise = null
     ): ?Booking {
-        $webhookBooked = DB::transaction(function () use ($bookingPayment, $gatewayPaymentId, $rzpMethod): ?Booking {
+        $autoRefundData = null;
+
+        $webhookBooked = DB::transaction(function () use ($bookingPayment, $gatewayPaymentId, $rzpMethod, $amountPaise, &$autoRefundData): ?Booking {
             $lockedPay = BookingPayment::where('id', $bookingPayment->id)->lockForUpdate()->first();
             if (! $lockedPay || $lockedPay->status === 'paid') {
                 return $lockedPay?->booking;
             }
 
-            $booking = Booking::where('id', $lockedPay->booking_id)->lockForUpdate()->first();
-            if (! $booking || in_array($booking->status, ['cancelled', 'expired'], true)) {
+            $expectedPaise = (int) round((float) $lockedPay->amount * 100);
+            if ($amountPaise !== null && abs($amountPaise - $expectedPaise) > 1) {
+                $lockedPay->update([
+                    'status' => 'failed',
+                    'failure_reason' => "Webhook amount mismatch (expected {$expectedPaise}p, received {$amountPaise}p)",
+                ]);
+
                 return null;
             }
 
-            $turf = $booking->turf;
+            $booking = Booking::where('id', $lockedPay->booking_id)->lockForUpdate()->first();
+            if (! $booking) {
+                return null;
+            }
+
+            $turf = Turf::where('id', $booking->turf_id)->lockForUpdate()->first();
+
+            $alreadyPaidOther = BookingPayment::where('booking_id', $booking->id)
+                ->where('id', '!=', $lockedPay->id)
+                ->where('status', 'paid')
+                ->where('amount', '>=', $lockedPay->amount)
+                ->exists();
+
+            // Only replaced checkout orders, cancelled/completed bookings, or already-paid bookings trigger auto-refund
+            $isReplacedOrder = $lockedPay->status === 'failed'
+                && str_contains((string) $lockedPay->failure_reason, 'Replaced by new checkout attempt');
+
+            if (
+                $isReplacedOrder
+                || $lockedPay->status === 'refunded'
+                || in_array($booking->status, ['cancelled', 'completed'], true)
+                || $alreadyPaidOther
+            ) {
+                if ($gatewayPaymentId) {
+                    $autoRefundData = [
+                        'booking' => $booking,
+                        'payment' => $lockedPay,
+                        'payment_id' => $gatewayPaymentId,
+                        'amount' => (float) $lockedPay->amount,
+                        'reason' => $booking->status === 'cancelled'
+                            ? 'Late capture on cancelled booking'
+                            : 'Duplicate or superseded checkout order',
+                    ];
+                }
+
+                return null;
+            }
+
+            // If hold expired before async capture arrived, recover slots if free or auto-refund if taken
+            if ($booking->status === 'expired' || $booking->isHoldExpired()) {
+                if (! $turf || ! $this->tryRecoverExpiredBookingSlotsLocked($booking, $turf)) {
+                    $lockedPay->update([
+                        'gateway_payment_id' => $gatewayPaymentId ?: $lockedPay->gateway_payment_id,
+                        'status' => 'failed',
+                        'failure_reason' => 'Hold expired and slots reserved by another player; auto-refund initiated',
+                    ]);
+
+                    if ($gatewayPaymentId) {
+                        $autoRefundData = [
+                            'booking' => $booking,
+                            'payment' => $lockedPay,
+                            'payment_id' => $gatewayPaymentId,
+                            'amount' => (float) $lockedPay->amount,
+                            'reason' => 'Async payment arrived after hold expiry and slots were taken',
+                        ];
+                    }
+
+                    return null;
+                }
+                $booking->refresh();
+            }
+
             $chargeAmount = (float) $lockedPay->amount;
             $balance = max(0, round((float) $booking->total_amount - $chargeAmount, 2));
             $isAdvance = $lockedPay->payment_kind === 'advance' && $balance > 0;
@@ -806,6 +1062,18 @@ class BookingService
             return $booking->fresh(['slots', 'payments', 'turf', 'ground']);
         });
 
+        if ($autoRefundData !== null) {
+            $this->executeAutomaticRefund(
+                $autoRefundData['booking'],
+                $autoRefundData['payment'],
+                $autoRefundData['payment_id'],
+                $autoRefundData['amount'],
+                $autoRefundData['reason']
+            );
+
+            return null;
+        }
+
         if ($webhookBooked) {
             $this->mails->sendBookingLifecycle($webhookBooked, $webhookBooked->status === 'confirmed' ? 'confirmed' : 'pending');
         }
@@ -815,11 +1083,27 @@ class BookingService
 
     /**
      * Record an additional offline balance payment from Owner Booking Detail.
+     *
+     * @throws ValidationException
      */
     public function recordOfflineBalancePayment(Booking $booking, float $amount, string $method, ?string $notes = null): Booking
     {
         return DB::transaction(function () use ($booking, $amount, $method, $notes): Booking {
             $booking = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
+
+            if (in_array($booking->status, ['cancelled', 'expired'], true)) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Cannot record payment on a cancelled or expired booking.',
+                ]);
+            }
+
+            $remaining = max(0.0, (float) $booking->balance_amount);
+            if ($amount <= 0 || $amount > ($remaining + 0.01)) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Payment amount must be between ₹1 and remaining balance due (₹' . number_format($remaining, 2) . ').',
+                ]);
+            }
+
             $total = (float) $booking->total_amount;
             $newPaid = min($total, round((float) $booking->paid_amount + $amount, 2));
             $balance = max(0, round($total - $newPaid, 2));
@@ -852,18 +1136,40 @@ class BookingService
     }
 
     /**
-     * Cancel a booking and immediately free all locked BookingSlots for other players.
+     * Cancel a booking, free all locked BookingSlots, and trigger Razorpay refunds for online payments.
      */
     public function cancelBooking(Booking $booking, ?string $reason = null): Booking
     {
-        $cancelled = DB::transaction(function () use ($booking, $reason): Booking {
+        $pendingRefundTasks = [];
+        $wasAlreadyCancelled = false;
+
+        $cancelled = DB::transaction(function () use ($booking, $reason, &$pendingRefundTasks, &$wasAlreadyCancelled): Booking {
             $booking = Booking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
+
+            if (in_array($booking->status, ['cancelled', 'expired'], true)) {
+                $wasAlreadyCancelled = true;
+
+                return $booking->fresh(['slots', 'turf', 'ground', 'refunds']);
+            }
+
+            $paidOnlinePayments = BookingPayment::where('booking_id', $booking->id)
+                ->where('status', 'paid')
+                ->where('amount', '>', 0)
+                ->where(function ($q) {
+                    $q->where('method', 'like', 'razorpay%')
+                        ->orWhereNotNull('gateway_payment_id');
+                })
+                ->get();
+
+            $hasOnlineRefunds = $paidOnlinePayments->isNotEmpty();
 
             $booking->update([
                 'status' => 'cancelled',
                 'cancelled_at' => now(),
                 'cancellation_reason' => $reason ?: 'Cancelled',
-                'payment_status' => (float) $booking->paid_amount > 0 ? 'refunded' : $booking->payment_status,
+                'payment_status' => $hasOnlineRefunds
+                    ? 'pending'
+                    : ((float) $booking->paid_amount > 0 ? 'refunded' : $booking->payment_status),
                 'hold_expires_at' => null,
             ]);
 
@@ -872,21 +1178,270 @@ class BookingService
                 'lock_key' => null,
             ]);
 
+            if ($hasOnlineRefunds) {
+                foreach ($paidOnlinePayments as $pay) {
+                    $existingRefund = ! empty($pay->gateway_payment_id)
+                        ? BookingRefund::where('gateway_payment_id', $pay->gateway_payment_id)
+                            ->whereIn('status', ['pending', 'processed'])
+                            ->exists()
+                        : false;
+
+                    if ($existingRefund) {
+                        continue;
+                    }
+
+                    $refundRow = BookingRefund::create([
+                        'refund_reference' => $this->nextRefundReference(),
+                        'booking_id' => $booking->id,
+                        'booking_payment_id' => $pay->id,
+                        'owner_id' => $booking->owner_id,
+                        'user_id' => $booking->user_id,
+                        'gateway_payment_id' => $pay->gateway_payment_id,
+                        'amount' => (float) $pay->amount,
+                        'status' => 'pending',
+                        'reason' => $reason ?: 'Booking cancellation refund',
+                    ]);
+
+                    $pendingRefundTasks[] = [$refundRow, $pay];
+                }
+            } elseif ((float) $booking->paid_amount > 0) {
+                BookingRefund::create([
+                    'refund_reference' => $this->nextRefundReference(),
+                    'booking_id' => $booking->id,
+                    'booking_payment_id' => null,
+                    'owner_id' => $booking->owner_id,
+                    'user_id' => $booking->user_id,
+                    'amount' => (float) $booking->paid_amount,
+                    'status' => 'manual',
+                    'reason' => $reason ?: 'Offline cash/UPI refund to be settled at venue',
+                    'processed_at' => now(),
+                ]);
+            }
+
             activity_log('booking.cancelled', "Cancelled booking {$booking->booking_reference}", $booking, $booking->owner_id);
 
-            return $booking->fresh(['slots', 'turf', 'ground']);
+            return $booking->fresh(['slots', 'turf', 'ground', 'refunds']);
         });
+
+        if ($wasAlreadyCancelled) {
+            return $cancelled;
+        }
+
+        // Process gateway refunds outside DB locks
+        if (! empty($pendingRefundTasks)) {
+            $allSucceeded = true;
+
+            foreach ($pendingRefundTasks as [$refundRow, $pay]) {
+                $gwResult = ! empty($pay->gateway_payment_id)
+                    ? $this->paymentService->refundPayment((string) $pay->gateway_payment_id, (float) $pay->amount, [
+                        'booking_reference' => $cancelled->booking_reference,
+                        'refund_reference' => $refundRow->refund_reference,
+                    ])
+                    : ['ok' => $this->paymentService->allowDemoSandboxFallback(), 'refund_id' => 'rfnd_local', 'status' => 'processed', 'error' => null];
+
+                $refundRow->update([
+                    'gateway_refund_id' => $gwResult['refund_id'] ?? null,
+                    'status' => $gwResult['ok'] ? 'processed' : 'failed',
+                    'processed_at' => $gwResult['ok'] ? now() : null,
+                    'meta' => $gwResult,
+                ]);
+
+                if ($gwResult['ok']) {
+                    $pay->update(['status' => 'refunded']);
+                } else {
+                    $allSucceeded = false;
+                }
+            }
+
+            $cancelled->update([
+                'payment_status' => $allSucceeded ? 'refunded' : 'pending',
+            ]);
+            $cancelled = $cancelled->fresh(['slots', 'turf', 'ground', 'refunds']);
+        }
 
         $this->mails->sendBookingLifecycle($cancelled, 'cancelled');
 
         return $cancelled;
     }
 
+    /**
+     * Retry a failed Razorpay BookingRefund safely (idempotent).
+     */
+    public function retryBookingRefund(BookingRefund $refund): BookingRefund
+    {
+        if ($refund->status === 'processed' || $refund->status === 'manual') {
+            return $refund;
+        }
+
+        $booking = $refund->booking;
+        if (empty($refund->gateway_payment_id)) {
+            return $refund;
+        }
+
+        // Check if another processed refund already exists for this payment ID
+        $alreadyProcessed = BookingRefund::where('gateway_payment_id', $refund->gateway_payment_id)
+            ->where('id', '!=', $refund->id)
+            ->where('status', 'processed')
+            ->first();
+
+        if ($alreadyProcessed) {
+            $refund->update([
+                'status' => 'processed',
+                'gateway_refund_id' => $alreadyProcessed->gateway_refund_id,
+                'processed_at' => now(),
+                'meta' => ['deduplicated_from' => $alreadyProcessed->refund_reference],
+            ]);
+
+            return $refund->fresh();
+        }
+
+        $retryCount = ((int) data_get($refund->meta, 'retry_count', 0)) + 1;
+        $res = $this->paymentService->refundPayment((string) $refund->gateway_payment_id, (float) $refund->amount, [
+            'booking_reference' => $booking?->booking_reference ?? 'BOOKING',
+            'refund_reference' => $refund->refund_reference,
+            'retry_attempt' => $retryCount,
+        ]);
+
+        $meta = is_array($res) ? $res : [];
+        $meta['retry_count'] = $retryCount;
+
+        $refund->update([
+            'gateway_refund_id' => $res['refund_id'] ?? $refund->gateway_refund_id,
+            'status' => $res['ok'] ? 'processed' : 'failed',
+            'processed_at' => $res['ok'] ? now() : null,
+            'meta' => $meta,
+        ]);
+
+        if ($res['ok']) {
+            $refund->bookingPayment?->update(['status' => 'refunded']);
+            if ($booking && $booking->status === 'cancelled') {
+                $stillPending = BookingRefund::where('booking_id', $booking->id)->whereIn('status', ['pending', 'failed'])->exists();
+                if (! $stillPending) {
+                    $booking->update(['payment_status' => 'refunded']);
+                }
+            }
+        }
+
+        return $refund->fresh();
+    }
+
+    /**
+     * Recover slots inside an open DB lock when a verified payment arrived just after hold expiry.
+     */
+    protected function tryRecoverExpiredBookingSlotsLocked(Booking $booking, Turf $lockedTurf): bool
+    {
+        $interval = max(30, (int) ($lockedTurf->slot_interval_minutes ?: 30));
+        $groundId = $booking->ground_id;
+
+        $conflict = BookingSlot::query()
+            ->where('turf_id', $lockedTurf->id)
+            ->where('booking_id', '!=', $booking->id)
+            ->whereIn('status', ['held', 'booked'])
+            ->where('slot_start_at', '<', $booking->ends_at)
+            ->where('slot_end_at', '>', $booking->starts_at)
+            ->when($groundId, function ($q) use ($groundId) {
+                $q->where(fn ($sub) => $sub->whereNull('ground_id')->orWhere('ground_id', $groundId));
+            })
+            ->exists();
+
+        $blocked = TurfSlotBlock::query()
+            ->where('turf_id', $lockedTurf->id)
+            ->where('starts_at', '<', $booking->ends_at)
+            ->where('ends_at', '>', $booking->starts_at)
+            ->when($groundId, function ($q) use ($groundId) {
+                $q->where(fn ($sub) => $sub->whereNull('ground_id')->orWhere('ground_id', $groundId));
+            })
+            ->exists();
+
+        if ($conflict || $blocked) {
+            return false;
+        }
+
+        $slots = $booking->slots()->orderBy('slot_start_at')->get();
+        if ($slots->isEmpty()) {
+            return false;
+        }
+
+        try {
+            foreach ($slots as $slot) {
+                $slotStart = $slot->slot_start_at;
+                $slot->update([
+                    'status' => 'held',
+                    'lock_key' => BookingSlot::makeLockKey($lockedTurf->id, $groundId, $slotStart),
+                ]);
+            }
+
+            $booking->update([
+                'status' => 'held',
+                'hold_expires_at' => now()->addMinutes($interval),
+            ]);
+
+            return true;
+        } catch (QueryException $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Execute an out-of-band Razorpay refund and persist a BookingRefund ledger record.
+     */
+    protected function executeAutomaticRefund(
+        Booking $booking,
+        ?BookingPayment $payment,
+        string $gatewayPaymentId,
+        float $amount,
+        string $reason
+    ): BookingRefund {
+        if ($gatewayPaymentId !== '') {
+            $existing = BookingRefund::where('gateway_payment_id', $gatewayPaymentId)
+                ->whereIn('status', ['pending', 'processed'])
+                ->first();
+
+            if ($existing) {
+                return $existing;
+            }
+        }
+
+        $refundRef = $this->nextRefundReference();
+        $res = $this->paymentService->refundPayment($gatewayPaymentId, $amount, [
+            'booking_reference' => $booking->booking_reference,
+            'refund_reference' => $refundRef,
+            'reason' => $reason,
+        ]);
+
+        $refund = BookingRefund::create([
+            'refund_reference' => $refundRef,
+            'booking_id' => $booking->id,
+            'booking_payment_id' => $payment?->id,
+            'owner_id' => $booking->owner_id,
+            'user_id' => $booking->user_id,
+            'gateway_payment_id' => $gatewayPaymentId,
+            'gateway_refund_id' => $res['refund_id'] ?? null,
+            'amount' => $amount,
+            'status' => $res['ok'] ? 'processed' : 'failed',
+            'reason' => $reason,
+            'processed_at' => $res['ok'] ? now() : null,
+            'meta' => $res,
+        ]);
+
+        if ($res['ok'] && $payment && $payment->status === 'paid') {
+            $payment->update(['status' => 'refunded']);
+        }
+
+        activity_log(
+            'booking.auto_refund',
+            "Auto-refund {$refund->refund_reference} (₹" . number_format($amount, 2) . ") {$refund->status} for {$booking->booking_reference}: {$reason}",
+            $refund,
+            $booking->owner_id
+        );
+
+        return $refund;
+    }
+
     protected function nextBookingReference(): string
     {
-        $seq = ((int) Booking::withTrashed()->max('id')) + 1001;
         do {
-            $ref = 'YT-' . now()->format('Y') . '-' . str_pad((string) $seq++, 4, '0', STR_PAD_LEFT);
+            $ref = 'YT-' . now()->format('Y') . '-' . Str::upper(Str::random(6));
         } while (Booking::withTrashed()->where('booking_reference', $ref)->exists());
 
         return $ref;
@@ -894,10 +1449,18 @@ class BookingService
 
     protected function nextPaymentReference(): string
     {
-        $seq = ((int) BookingPayment::max('id')) + 5001;
         do {
-            $ref = 'PAY-' . now()->format('Y') . '-' . str_pad((string) $seq++, 4, '0', STR_PAD_LEFT);
+            $ref = 'PAY-' . now()->format('Y') . '-' . Str::upper(Str::random(6));
         } while (BookingPayment::where('payment_reference', $ref)->exists());
+
+        return $ref;
+    }
+
+    protected function nextRefundReference(): string
+    {
+        do {
+            $ref = 'RFD-' . now()->format('Y') . '-' . Str::upper(Str::random(6));
+        } while (BookingRefund::where('refund_reference', $ref)->exists());
 
         return $ref;
     }

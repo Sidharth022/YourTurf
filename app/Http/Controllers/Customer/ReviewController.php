@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\StoreReviewRequest;
+use App\Models\Booking;
 use App\Models\Turf;
 use App\Models\TurfReview;
 use Illuminate\Http\RedirectResponse;
@@ -37,14 +38,29 @@ class ReviewController extends Controller
         $validated = $request->validated();
         $turf = Turf::where('status', 'approved')->findOrFail($validated['turf_id']);
 
+        $verifiedBooking = Booking::query()
+            ->where('user_id', $user->id)
+            ->where('turf_id', $turf->id)
+            ->whereIn('status', ['confirmed', 'completed'])
+            ->latest('id')
+            ->first();
+
+        if (! $verifiedBooking) {
+            return back()
+                ->withErrors(['turf_id' => 'Only customers with a confirmed or completed booking at this venue can submit a verified review.'])
+                ->withInput();
+        }
+
         $review = TurfReview::create([
             'user_id' => $user->id,
             'turf_id' => $turf->id,
             'owner_id' => $turf->owner_id,
+            'booking_id' => $verifiedBooking->id,
+            'is_verified_booking' => true,
             'rating' => $validated['rating'],
             'title' => $validated['title'] ?? null,
             'comment' => $validated['comment'],
-            'match_date' => $validated['match_date'] ?? null,
+            'match_date' => $validated['match_date'] ?? $verifiedBooking->booking_date,
             'status' => 'published',
         ]);
 

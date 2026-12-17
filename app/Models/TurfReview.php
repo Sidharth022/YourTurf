@@ -15,6 +15,8 @@ class TurfReview extends Model
         'user_id',
         'turf_id',
         'owner_id',
+        'booking_id',
+        'is_verified_booking',
         'rating',
         'title',
         'comment',
@@ -27,8 +29,14 @@ class TurfReview extends Model
     {
         return [
             'rating' => 'integer',
+            'is_verified_booking' => 'boolean',
             'match_date' => 'date',
         ];
+    }
+
+    public function booking(): BelongsTo
+    {
+        return $this->belongsTo(Booking::class);
     }
 
     public function user(): BelongsTo

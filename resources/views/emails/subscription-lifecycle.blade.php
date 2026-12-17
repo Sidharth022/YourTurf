@@ -15,6 +15,7 @@
         'renewed' => 'Subscription Auto-Renewed Successfully',
         'upgraded' => 'Subscription Plan Updated',
         'payment_failed' => 'Auto-Renewal Payment Needs Attention',
+        'expiring_soon' => 'Upcoming Plan Renewal / Expiry Reminder',
         'autorenew_cancelled' => 'Auto-Renewal Turned Off',
         default => 'Your Owner Subscription is Active',
     };
@@ -23,11 +24,14 @@
         'renewed' => "Your {$planName} subscription has been automatically renewed via Razorpay and your workspace remains uninterrupted.",
         'upgraded' => "Your workspace has been updated to the {$planName} plan. All included modules and quotas are active now.",
         'payment_failed' => "Razorpay could not complete your scheduled auto-renewal charge for {$planName}. Please update your payment method or renew manually to avoid service interruption.",
+        'expiring_soon' => $subscription->auto_renew
+            ? "Friendly reminder: your {$planName} plan is scheduled to auto-renew via Razorpay on " . ($subscription->ends_at?->format('d M Y') ?? 'your billing date') . '. Keep your UPI/Card active for uninterrupted turf bookings.'
+            : "Reminder: your {$planName} plan expires on " . ($subscription->ends_at?->format('d M Y') ?? 'your expiry date') . '. Renew anytime from your Owner Subscription page to keep your venue online.',
         'autorenew_cancelled' => "Auto-renewal for {$planName} has been cancelled. You will continue to enjoy full access until the end of your current billing period.",
         default => "Welcome aboard! Your {$planName} plan is now active and your Turf Owner portal is ready.",
     };
 
-    $headerColor = $eventType === 'payment_failed' ? '#b45309' : '#0F7B56';
+    $headerColor = in_array($eventType, ['payment_failed', 'expiring_soon'], true) ? '#b45309' : '#0F7B56';
 @endphp
 <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px;">
     <tr>

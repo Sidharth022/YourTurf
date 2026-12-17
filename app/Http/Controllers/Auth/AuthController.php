@@ -108,7 +108,7 @@ class AuthController extends Controller
             'business_name' => ['required_if:account_type,owner', 'nullable', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:100'],
             'city' => ['nullable', 'string', 'max:100'],
-            'plan_id' => ['nullable', 'exists:plans,id'],
+            'plan_id' => ['nullable', Rule::exists('plans', 'id')->where(fn ($q) => $q->where('is_active', true)->whereNull('deleted_at'))],
             'billing_cycle' => ['nullable', 'in:monthly,yearly'],
             'auto_renew' => ['nullable', 'boolean'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
@@ -169,19 +169,16 @@ class AuthController extends Controller
                 }
 
                 $plan = ! empty($validated['plan_id'])
-                    ? Plan::find($validated['plan_id'])
+                    ? Plan::where('is_active', true)->find($validated['plan_id'])
                     : Plan::where('is_active', true)->orderBy('sort_order')->first();
 
                 if ($plan) {
-                    $hasPendingForPlan = $owner->subscriptionPayments()
-                        ->where('status', 'pending')
-                        ->where('plan_id', $plan->id)
-                        ->exists();
-
-                    if (! $hasPendingForPlan) {
-                        $billingCycle = $validated['billing_cycle'] ?? 'monthly';
-                        $paymentService->initiateOwnerRegistrationCheckout($owner, $plan, $billingCycle, $autoRenew);
-                    }
+                    $billingCycle = $validated['billing_cycle'] ?? 'monthly';
+                    $owner->update([
+                        'pending_plan_id' => $plan->id,
+                        'pending_billing_cycle' => $billingCycle,
+                        'pending_auto_renew' => $autoRenew,
+                    ]);
                 } else {
                     $owner->update(['status' => 'active']);
                 }

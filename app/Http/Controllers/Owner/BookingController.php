@@ -256,6 +256,10 @@ class BookingController extends Controller
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
+        if (in_array($booking->status, ['cancelled', 'completed', 'expired'], true)) {
+            return back()->with('warning', "Booking {$booking->booking_reference} is already {$booking->status}.");
+        }
+
         $this->bookingService->cancelBooking($booking, $validated['reason'] ?? 'Cancelled by Turf Owner');
 
         return back()->with('success', "Booking {$booking->booking_reference} cancelled and slots released.");

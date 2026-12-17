@@ -24,6 +24,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'website',
     'bio',
     'status',
+    'pending_plan_id',
+    'pending_billing_cycle',
+    'pending_auto_renew',
 ])]
 class Owner extends Model
 {
@@ -44,11 +47,31 @@ class Owner extends Model
         return $this->hasOne(Subscription::class)->latestOfMany();
     }
 
+    protected function casts(): array
+    {
+        return [
+            'pending_auto_renew' => 'boolean',
+        ];
+    }
+
+    public function pendingPlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'pending_plan_id');
+    }
+
     public function activeSubscription(): ?Subscription
     {
         return $this->subscriptions()
             ->with('plan')
             ->whereIn('status', ['active', 'trialing'])
+            ->where(function ($q) {
+                $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
+            })
+            ->where(function ($q) {
+                $q->where('status', '!=', 'trialing')
+                    ->orWhereNull('trial_ends_at')
+                    ->orWhere('trial_ends_at', '>', now());
+            })
             ->latest('id')
             ->first();
     }
@@ -136,6 +159,11 @@ class Owner extends Model
     public function bookingPayments(): HasMany
     {
         return $this->hasMany(BookingPayment::class);
+    }
+
+    public function bookingRefunds(): HasMany
+    {
+        return $this->hasMany(BookingRefund::class)->latest('id');
     }
 
     public function slotBlocks(): HasMany

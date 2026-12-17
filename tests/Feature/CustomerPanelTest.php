@@ -96,6 +96,36 @@ class CustomerPanelTest extends TestCase
             'comment' => 'Trying to review unapproved venue should fail validation.',
         ])->assertSessionHasErrors('turf_id');
 
+        // Unbooked customer cannot post an unverified review
+        $this->actingAs($this->otherCustomer)->post(route('customer.reviews.store'), [
+            'turf_id' => $approvedTurf->id,
+            'rating' => 4,
+            'title' => 'Smooth pitch',
+            'comment' => 'Trying to review without a booking should fail.',
+        ])->assertSessionHasErrors('turf_id');
+
+        // Create confirmed booking for otherCustomer -> verified review succeeds
+        $booking = \App\Models\Booking::create([
+            'booking_reference' => 'YT-2026-REV99',
+            'owner_id' => $approvedTurf->owner_id,
+            'turf_id' => $approvedTurf->id,
+            'user_id' => $this->otherCustomer->id,
+            'sport_name' => 'Box Cricket',
+            'booking_date' => now()->subDay()->toDateString(),
+            'starts_at' => now()->subDay()->setTime(18, 0),
+            'ends_at' => now()->subDay()->setTime(19, 0),
+            'slot_count' => 1,
+            'duration_minutes' => 60,
+            'customer_name' => $this->otherCustomer->name,
+            'customer_phone' => '9820012345',
+            'player_count' => 10,
+            'slots_subtotal' => 1000,
+            'total_amount' => 1000,
+            'paid_amount' => 1000,
+            'balance_amount' => 0,
+            'status' => 'confirmed',
+        ]);
+
         $this->actingAs($this->otherCustomer)->post(route('customer.reviews.store'), [
             'turf_id' => $approvedTurf->id,
             'rating' => 4,
@@ -104,6 +134,8 @@ class CustomerPanelTest extends TestCase
         ])->assertRedirect(route('customer.reviews.index'));
 
         $review = TurfReview::where('user_id', $this->otherCustomer->id)->latest('id')->firstOrFail();
+        $this->assertTrue($review->is_verified_booking);
+        $this->assertSame((int) $booking->id, (int) $review->booking_id);
 
         // Cross-customer review edit/delete is blocked (403)
         $this->actingAs($this->customer)->delete(route('customer.reviews.destroy', $review))->assertStatus(403);

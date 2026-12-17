@@ -46,6 +46,7 @@ class Booking extends Model
         'status',
         'hold_expires_at',
         'confirmed_at',
+        'reminder_sent_at',
         'cancelled_at',
         'cancellation_reason',
     ];
@@ -58,6 +59,7 @@ class Booking extends Model
             'ends_at' => 'datetime',
             'hold_expires_at' => 'datetime',
             'confirmed_at' => 'datetime',
+            'reminder_sent_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'custom_form_answers' => 'array',
             'slots_subtotal' => 'decimal:2',
@@ -113,6 +115,11 @@ class Booking extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(BookingPayment::class)->latest('id');
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(BookingRefund::class)->latest('id');
     }
 
     public function isHoldExpired(): bool

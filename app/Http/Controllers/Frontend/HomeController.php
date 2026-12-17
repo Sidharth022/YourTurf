@@ -19,14 +19,14 @@ class HomeController extends Controller
     public function index(LocationService $locations): View
     {
         $featuredTurfs = Turf::query()
-            ->where('status', 'approved')
+            ->publishedForPublic()
             ->withCount(['grounds', 'publishedReviews'])
             ->withAvg('publishedReviews', 'rating')
             ->latest('id')
             ->take(6)
             ->get();
 
-        $dbCities = Turf::where('status', 'approved')
+        $dbCities = Turf::query()->publishedForPublic()
             ->whereNotNull('city')
             ->distinct()
             ->pluck('city');
@@ -65,7 +65,7 @@ class HomeController extends Controller
     public function turfs(Request $request, LocationService $locations): View
     {
         $query = Turf::query()
-            ->where('status', 'approved')
+            ->publishedForPublic()
             ->withCount(['grounds', 'services', 'publishedReviews'])
             ->withAvg('publishedReviews', 'rating');
 
@@ -110,7 +110,7 @@ class HomeController extends Controller
         };
 
         $turfs = $query->paginate(9)->withQueryString();
-        $dbCities = Turf::where('status', 'approved')->whereNotNull('city')->distinct()->pluck('city');
+        $dbCities = Turf::query()->publishedForPublic()->whereNotNull('city')->distinct()->pluck('city');
         $selectedState = $request->filled('state') && $request->state !== 'all' ? $request->string('state')->toString() : null;
         $cities = collect($locations->cityNames($selectedState))
             ->merge($selectedState ? [] : $dbCities)
@@ -128,8 +128,10 @@ class HomeController extends Controller
 
     public function showTurf(Turf $turf): View
     {
+        $turf->loadMissing('owner');
         $viewerOwnerId = current_owner()?->id;
-        abort_unless($turf->status === 'approved' || ($viewerOwnerId && (int) $turf->owner_id === $viewerOwnerId), 404);
+        $isPubliclyActive = $turf->status === 'approved' && $turf->hasActiveOwnerPlan();
+        abort_unless($isPubliclyActive || ($viewerOwnerId && (int) $turf->owner_id === $viewerOwnerId), 404);
 
         $turf->load([
             'owner',
@@ -150,8 +152,10 @@ class HomeController extends Controller
 
     public function submitContact(Request $request, Turf $turf): RedirectResponse
     {
+        $turf->loadMissing('owner');
         $viewerOwnerId = current_owner()?->id;
-        abort_unless($turf->status === 'approved' || ($viewerOwnerId && (int) $turf->owner_id === $viewerOwnerId), 404);
+        $isPubliclyActive = $turf->status === 'approved' && $turf->hasActiveOwnerPlan();
+        abort_unless($isPubliclyActive || ($viewerOwnerId && (int) $turf->owner_id === $viewerOwnerId), 404);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],

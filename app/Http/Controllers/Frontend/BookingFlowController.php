@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 
 class BookingFlowController extends Controller
@@ -28,7 +29,8 @@ class BookingFlowController extends Controller
      */
     public function start(Request $request, Turf $turf): View
     {
-        abort_unless($turf->status === 'approved', 404);
+        $turf->loadMissing('owner');
+        abort_unless($turf->status === 'approved' && $turf->hasActiveOwnerPlan(), 404);
 
         $turf->load([
             'owner',
@@ -46,12 +48,16 @@ class BookingFlowController extends Controller
             ->orderBy('sort_order')
             ->get();
 
-        $calendar = $this->availability->getCalendarAvailability($turf, 30);
+        $calendar = $this->availability->getCalendarAvailability($turf, max(1, (int) ($turf->max_advance_days ?: 30)));
 
         $requestedDate = $request->filled('date') ? $request->string('date')->value() : null;
         $firstOpen = collect($calendar)->firstWhere('status', 'open');
         $defaultDateStr = $requestedDate ?: ($firstOpen['date'] ?? now()->toDateString());
-        $selectedDate = Carbon::parse($defaultDateStr)->startOfDay();
+        try {
+            $selectedDate = Carbon::parse($defaultDateStr)->startOfDay();
+        } catch (\Throwable $e) {
+            $selectedDate = now()->startOfDay();
+        }
 
         $groundId = $request->filled('ground_id') ? $request->integer('ground_id') : null;
         $slotPayload = $this->availability->getSlotsForDate($turf, $selectedDate, $groundId, null, false);
@@ -71,9 +77,24 @@ class BookingFlowController extends Controller
      */
     public function availability(Request $request, Turf $turf): JsonResponse
     {
-        abort_unless($turf->status === 'approved', 404);
+        $turf->loadMissing('owner');
+        abort_unless($turf->status === 'approved' && $turf->hasActiveOwnerPlan(), 404);
 
-        $date = Carbon::parse($request->get('date', now()->toDateString()))->startOfDay();
+        $rawDate = $request->get('date', now()->toDateString());
+        $validator = Validator::make(['date' => $rawDate], ['date' => ['required', 'date']]);
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Invalid date format provided.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        try {
+            $date = Carbon::parse((string) $rawDate)->startOfDay();
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Invalid date parameter.'], 422);
+        }
+
         $groundId = $request->filled('ground_id') ? $request->integer('ground_id') : null;
 
         return response()->json(
@@ -95,7 +116,8 @@ class BookingFlowController extends Controller
      */
     public function hold(Request $request, Turf $turf): RedirectResponse
     {
-        abort_unless($turf->status === 'approved', 404);
+        $turf->loadMissing('owner');
+        abort_unless($turf->status === 'approved' && $turf->hasActiveOwnerPlan(), 404);
 
         $validated = $request->validate([
             'booking_date' => ['required', 'date'],

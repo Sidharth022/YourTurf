@@ -10,6 +10,12 @@
             <p class="small text-muted mb-0">{{ $booking->booking_date?->format('l, d M Y') }} &bull; {{ $booking->timeWindowLabel() }} ({{ $booking->durationLabel() }})</p>
         </div>
         <div class="d-flex gap-2">
+            @if ($booking->turf && $booking->turf->status === 'approved')
+                <form action="{{ route('customer.bookings.repeat', $booking) }}" method="POST" class="d-inline">
+                    @csrf
+                    <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Book Again</button>
+                </form>
+            @endif
             <button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-sm"><i class="bi bi-printer me-1"></i>Print Receipt</button>
             <a href="{{ route('customer.bookings.index') }}" class="btn btn-outline-primary btn-sm">Back to My Bookings</a>
         </div>
@@ -78,6 +84,17 @@
                         <div class="border-top pt-2 mt-1">
                             <span class="text-muted d-block">Razorpay Payment ID</span>
                             <code>{{ $paidGatewayTxn->gateway_payment_id }}</code>
+                        </div>
+                    @endif
+                    @if ($booking->refunds && $booking->refunds->isNotEmpty())
+                        <div class="border-top pt-2 mt-1">
+                            <span class="text-muted d-block mb-1">Refund Status</span>
+                            @foreach ($booking->refunds as $ref)
+                                <div class="d-flex justify-content-between align-items-center py-1">
+                                    <span>{{ $ref->refund_reference }} ({{ ucfirst($ref->status) }})</span>
+                                    <strong>₹{{ number_format((float) $ref->amount, 0) }}</strong>
+                                </div>
+                            @endforeach
                         </div>
                     @endif
                 </div>

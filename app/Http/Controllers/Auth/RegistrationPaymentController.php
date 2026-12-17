@@ -62,7 +62,16 @@ class RegistrationPaymentController extends Controller
         }
 
         if (! $pendingPayment && $plans->isNotEmpty()) {
-            $pendingPayment = $paymentService->initiateOwnerRegistrationCheckout($owner, $plans->first(), 'monthly');
+            $chosenPlan = $owner->pending_plan_id
+                ? ($plans->firstWhere('id', $owner->pending_plan_id) ?? $plans->first())
+                : $plans->first();
+
+            $pendingPayment = $paymentService->initiateOwnerRegistrationCheckout(
+                $owner,
+                $chosenPlan,
+                $owner->pending_billing_cycle ?: 'monthly',
+                (bool) $owner->pending_auto_renew
+            );
         }
 
         if ($pendingPayment) {
@@ -103,7 +112,12 @@ class RegistrationPaymentController extends Controller
             ? str_starts_with((string) $payment->razorpay_subscription_id, 'sub_test_')
             : str_starts_with((string) $payment->razorpay_order_id, 'order_test_');
 
-        $requiresLiveSignature = $paymentService->isLiveCheckoutConfigured() && ! $isSandboxRef;
+        if ($isSandboxRef && ! $paymentService->allowDemoSandboxFallback()) {
+            return back()->with('error', 'Sandbox test payments are disabled in production.');
+        }
+
+        $requiresLiveSignature = app()->environment('production')
+            || ($paymentService->isLiveCheckoutConfigured() && ! $isSandboxRef);
 
         if ($requiresLiveSignature) {
             if (empty($validated['razorpay_payment_id']) || empty($validated['razorpay_signature'])) {
@@ -149,6 +163,8 @@ class RegistrationPaymentController extends Controller
                 $validated['payment_method']
             );
         } else {
+            $paymentService->assertCheckoutConfiguredOrThrow();
+
             if (! empty($validated['razorpay_payment_id']) && ! empty($validated['razorpay_signature'])) {
                 $sigValid = $isSubFlow
                     ? $paymentService->verifySubscriptionSignature(

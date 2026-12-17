@@ -185,9 +185,12 @@ class SlotAvailabilityService
         Carbon $date,
         ?int $groundId = null,
         ?int $ignoreHoldBookingId = null,
-        bool $allowPast = false
+        bool $allowPast = false,
+        bool $purgeExpired = false
     ): array {
-        $this->releaseExpiredHolds($turf->id);
+        if ($purgeExpired) {
+            $this->releaseExpiredHolds($turf->id);
+        }
 
         $window = $this->resolveOperatingWindowForDate($turf, $date);
         if (! $window['is_open'] || ! $window['start'] || ! $window['end']) {
@@ -205,10 +208,19 @@ class SlotAvailabilityService
 
         $rules = $turf->pricingRules()->where('is_active', true)->get();
 
-        // Active booked & held slots overlapping this operating window
+        // Active booked & non-expired held slots overlapping this operating window (read-only safe)
         $occupiedSlots = BookingSlot::query()
             ->where('turf_id', $turf->id)
-            ->whereIn('status', ['held', 'booked'])
+            ->where(function ($q) {
+                $q->where('status', 'booked')
+                    ->orWhere(function ($sub) {
+                        $sub->where('status', 'held')
+                            ->whereHas('booking', function ($b) {
+                                $b->where('status', 'held')
+                                    ->where(fn ($exp) => $exp->whereNull('hold_expires_at')->orWhere('hold_expires_at', '>', now()));
+                            });
+                    });
+            })
             ->where('slot_start_at', '<', $windowEnd)
             ->where('slot_end_at', '>', $windowStart)
             ->when($groundId, function ($q) use ($groundId) {

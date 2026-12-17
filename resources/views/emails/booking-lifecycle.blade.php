@@ -17,6 +17,7 @@
     $heading = match ($eventType) {
         'cancelled' => 'Turf Booking Cancelled',
         'pending' => 'Booking Received (Pay at Venue / Verification)',
+        'match_reminder' => 'Match Starting Soon — Reminder',
         default => 'Turf Booking Confirmed!',
     };
     $ctaUrl = $booking->user_id
@@ -39,6 +40,8 @@
                         <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#4b5563;">
                             @if ($eventType === 'cancelled')
                                 Your booking <strong>{{ $booking->booking_reference }}</strong> has been cancelled{{ $booking->cancellation_reason ? ': ' . $booking->cancellation_reason : '.' }}
+                            @elseif ($eventType === 'match_reminder')
+                                Friendly reminder: your turf session <strong>{{ $booking->booking_reference }}</strong> is coming up today! Please arrive 10 minutes early and show your booking reference at reception.
                             @elseif ($eventType === 'pending')
                                 Your slots are locked under reference <strong>{{ $booking->booking_reference }}</strong>. Complete remaining payment at the venue reception on arrival.
                             @else

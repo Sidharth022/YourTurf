@@ -65,10 +65,10 @@ class BookingController extends Controller
             return back()->with('warning', 'This booking cannot be cancelled.');
         }
 
-        if ($booking->status === 'confirmed' && $booking->starts_at) {
+        if (in_array($booking->status, ['confirmed', 'pending'], true) && $booking->starts_at) {
             $cutoffHours = (int) ($booking->turf?->cancellation_hours ?? 4);
             $hoursRemaining = now()->diffInHours($booking->starts_at, false);
-            if ($hoursRemaining < $cutoffHours) {
+            if ($hoursRemaining < $cutoffHours && $booking->booking_type !== 'manual') {
                 return back()->with('error', "Online cancellations close {$cutoffHours} hours prior to slot start. Contact the venue directly for urgent requests.");
             }
         }
@@ -81,5 +81,19 @@ class BookingController extends Controller
         return redirect()
             ->route('customer.bookings.show', $booking)
             ->with('success', "Booking {$booking->booking_reference} cancelled and reserved slots released.");
+    }
+
+    public function repeat(Booking $booking): RedirectResponse
+    {
+        abort_unless((int) $booking->user_id === (int) Auth::id(), 403, 'Unauthorized booking access.');
+        $turf = $booking->turf;
+        abort_unless($turf && $turf->status === 'approved', 404);
+
+        return redirect()->route('turfs.book', [
+            'turf' => $turf->slug,
+            'ground_id' => $booking->ground_id,
+            'sport' => $booking->sport_name,
+            'players' => $booking->player_count,
+        ]);
     }
 }

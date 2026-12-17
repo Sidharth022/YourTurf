@@ -20,6 +20,7 @@ class Coupon extends Model
         'min_order_amount',
         'max_discount_amount',
         'usage_limit',
+        'per_user_limit',
         'used_count',
         'expires_at',
         'is_active',

@@ -388,4 +388,24 @@ class Turf extends Model
             ? (int) $hours . ' hours'
             : rtrim(rtrim(number_format((float) $hours, 1, '.', ''), '0'), '.') . ' hours';
     }
+
+    public function scopePublishedForPublic($query)
+    {
+        return $query->where('status', 'approved')
+            ->whereHas('owner', function ($oq) {
+                $oq->where('status', 'active')
+                    ->whereHas('subscriptions', function ($sq) {
+                        $sq->whereIn('status', ['active', 'trialing'])
+                            ->where(fn ($e) => $e->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+                            ->where(fn ($t) => $t->where('status', '!=', 'trialing')->orWhereNull('trial_ends_at')->orWhere('trial_ends_at', '>', now()));
+                    });
+            });
+    }
+
+    public function hasActiveOwnerPlan(): bool
+    {
+        return $this->owner !== null
+            && $this->owner->status === 'active'
+            && $this->owner->activeSubscription() !== null;
+    }
 }

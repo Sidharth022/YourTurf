@@ -45,7 +45,9 @@ use App\Http\Controllers\Webhook\RazorpayWebhookController;
 use Illuminate\Support\Facades\Route;
 
 // Payment Gateway Webhooks
-Route::post('/webhooks/razorpay', [RazorpayWebhookController::class, 'handle'])->name('webhooks.razorpay');
+Route::post('/webhooks/razorpay', [RazorpayWebhookController::class, 'handle'])
+    ->middleware('throttle:webhooks')
+    ->name('webhooks.razorpay');
 
 // Public Website Routes
 Route::get('/locations/states', [LocationController::class, 'states'])->name('locations.states');
@@ -53,29 +55,35 @@ Route::get('/locations/cities', [LocationController::class, 'cities'])->name('lo
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/turfs', [HomeController::class, 'turfs'])->name('turfs.index');
 Route::get('/turfs/{turf:slug}', [HomeController::class, 'showTurf'])->name('turfs.show');
-Route::post('/turfs/{turf:slug}/contact', [HomeController::class, 'submitContact'])->name('turfs.contact');
+Route::post('/turfs/{turf:slug}/contact', [HomeController::class, 'submitContact'])
+    ->middleware('throttle:public-contact')
+    ->name('turfs.contact');
 Route::get('/turfs/{turf:slug}/book', [BookingFlowController::class, 'start'])->name('turfs.book');
-Route::get('/turfs/{turf:slug}/availability', [BookingFlowController::class, 'availability'])->name('turfs.availability');
+Route::get('/turfs/{turf:slug}/availability', [BookingFlowController::class, 'availability'])
+    ->middleware('throttle:public-availability')
+    ->name('turfs.availability');
 Route::middleware(['auth', 'role:customer'])->group(function () {
     Route::get('/turfs/{turf:slug}/book/hold', [BookingFlowController::class, 'holdRedirect'])->name('turfs.book.hold.redirect');
-    Route::post('/turfs/{turf:slug}/book/hold', [BookingFlowController::class, 'hold'])->name('turfs.book.hold');
+    Route::post('/turfs/{turf:slug}/book/hold', [BookingFlowController::class, 'hold'])
+        ->middleware('throttle:booking-actions')
+        ->name('turfs.book.hold');
 });
 
 // Guest Authentication Routes
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-sensitive')->name('login.attempt');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-    Route::post('/register', [AuthController::class, 'register'])->name('register.store');
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth-sensitive')->name('register.store');
 
     // Registration Email OTP Verification
     Route::get('/verify-otp', [OtpVerificationController::class, 'show'])->name('otp.verify.show');
-    Route::post('/verify-otp', [OtpVerificationController::class, 'verify'])->name('otp.verify.submit');
-    Route::post('/verify-otp/resend', [OtpVerificationController::class, 'resend'])->name('otp.verify.resend');
+    Route::post('/verify-otp', [OtpVerificationController::class, 'verify'])->middleware('throttle:otp-actions')->name('otp.verify.submit');
+    Route::post('/verify-otp/resend', [OtpVerificationController::class, 'resend'])->middleware('throttle:otp-actions')->name('otp.verify.resend');
 
     // Forgot & Reset Password
     Route::get('/forgot-password', [PasswordResetController::class, 'showLinkRequestForm'])->name('password.request');
-    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLinkEmail'])->name('password.email');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLinkEmail'])->middleware('throttle:auth-sensitive')->name('password.email');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
     Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
 });
@@ -131,6 +139,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
 
     Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
     Route::get('/transactions/{payment}/receipt', [TransactionController::class, 'show'])->name('transactions.receipt');
+    Route::post('/booking-refunds/{refund}/retry', [TransactionController::class, 'retryRefund'])->name('transactions.retry-refund');
 
     // Platform Settings & Activity Logs
     Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
@@ -276,6 +285,7 @@ Route::prefix('customer')->name('customer.')->middleware(['auth', 'role:customer
     Route::get('/bookings', [CustomerBookingController::class, 'index'])->name('bookings.index');
     Route::get('/bookings/{booking}', [CustomerBookingController::class, 'show'])->name('bookings.show');
     Route::post('/bookings/{booking}/cancel', [CustomerBookingController::class, 'cancel'])->name('bookings.cancel');
+    Route::post('/bookings/{booking}/repeat', [CustomerBookingController::class, 'repeat'])->name('bookings.repeat');
 
     // Saved / Favourite Turfs
     Route::get('/favourites', [CustomerFavouriteController::class, 'index'])->name('favourites.index');

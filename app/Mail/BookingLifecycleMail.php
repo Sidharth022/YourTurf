@@ -27,6 +27,7 @@ class BookingLifecycleMail extends Mailable
         $subject = match ($this->eventType) {
             'cancelled' => "Booking Cancelled ({$ref}) at {$turfName} | {$siteName}",
             'pending' => "Booking Reserved ({$ref}) at {$turfName} | {$siteName}",
+            'match_reminder' => "Match Reminder: {$ref} at {$turfName} Today | {$siteName}",
             default => "Booking Confirmed ({$ref}) at {$turfName} | {$siteName}",
         };
 

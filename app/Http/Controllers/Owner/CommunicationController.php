@@ -9,6 +9,8 @@ use App\Models\CommunicationLog;
 use App\Models\CommunicationTemplate;
 use App\Models\Owner;
 use App\Models\OwnerCommunicationSetting;
+use App\Services\MailNotificationService;
+use App\Services\WhatsappService;
 use App\Traits\HandlesOwnerContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -70,7 +72,7 @@ class CommunicationController extends Controller
         return redirect()->route('owner.communications.index')->with('success', 'SMTP email configuration saved.');
     }
 
-    public function sendTestEmail(Request $request): RedirectResponse
+    public function sendTestEmail(Request $request, MailNotificationService $mails): RedirectResponse
     {
         $owner = $this->owner();
         $recipient = $request->input('test_email') ?: ($owner->email ?: $owner->user->email);
@@ -81,17 +83,36 @@ class CommunicationController extends Controller
 
         $status = 'sent';
         $subject = 'Test Email from ' . $owner->business_name;
+        $ownerSetting = $this->resolveSetting($owner);
+        $errorMsg = null;
 
         try {
-            Mail::raw(
-                "Hello from {$owner->business_name} on " . setting('site_name', 'YourTurf') . "! Your SMTP email delivery is active.",
-                function ($message) use ($recipient, $subject) {
+            $body = "Hello from {$owner->business_name} on " . setting('site_name', 'YourTurf') . '! Your SMTP email delivery is active.';
+
+            if ($mails->hasConfiguredOwnerSmtp($ownerSetting) && method_exists(Mail::getFacadeRoot(), 'build')) {
+                $mailer = Mail::build([
+                    'transport' => 'smtp',
+                    'host' => $ownerSetting->smtp_host,
+                    'port' => (int) ($ownerSetting->smtp_port ?: 587),
+                    'encryption' => $ownerSetting->smtp_encryption === 'none' ? null : ($ownerSetting->smtp_encryption ?: 'tls'),
+                    'username' => $ownerSetting->smtp_username,
+                    'password' => $ownerSetting->smtp_password,
+                ]);
+                $mailer->raw($body, function ($message) use ($recipient, $subject, $ownerSetting) {
                     $message->to($recipient)->subject($subject);
-                }
-            );
+                    if (! empty($ownerSetting->from_email)) {
+                        $message->from($ownerSetting->from_email, $ownerSetting->from_name ?: config('app.name'));
+                    }
+                });
+            } else {
+                Mail::raw($body, function ($message) use ($recipient, $subject) {
+                    $message->to($recipient)->subject($subject);
+                });
+            }
         } catch (\Throwable $e) {
             $status = 'failed';
-            Log::warning('Owner test email failed', ['owner_id' => $owner->id, 'error' => $e->getMessage()]);
+            $errorMsg = $e->getMessage();
+            Log::warning('Owner test email failed', ['owner_id' => $owner->id, 'error' => $errorMsg]);
         }
 
         CommunicationLog::create([
@@ -108,7 +129,7 @@ class CommunicationController extends Controller
 
         if ($status === 'failed') {
             return redirect()->route('owner.communications.index')
-                ->with('error', "Test email to {$recipient} failed via SMTP. Check logs/credentials.");
+                ->with('error', "Test email to {$recipient} failed via SMTP: " . ($errorMsg ?: 'Check credentials.'));
         }
 
         return redirect()->route('owner.communications.index')
@@ -163,27 +184,38 @@ class CommunicationController extends Controller
             ->with('success', 'WhatsApp Cloud API credentials saved.');
     }
 
-    public function sendTestWhatsapp(Request $request): RedirectResponse
+    public function sendTestWhatsapp(Request $request, WhatsappService $whatsapp): RedirectResponse
     {
         $owner = $this->owner();
         abort_unless(plan_allows('whatsapp_enabled', $owner), 403, 'Pro Scale plan required for WhatsApp Cloud API.');
 
-        $recipient = $request->input('test_phone') ?: ($owner->phone ?: '9825099881');
-
-        CommunicationLog::create([
-            'owner_id' => $owner->id,
-            'channel' => 'whatsapp',
-            'recipient' => $recipient,
-            'template_name' => 'booking_confirmed_v2',
-            'subject' => 'WhatsApp Sandbox Test Message',
-            'status' => 'delivered',
-            'sent_at' => now(),
+        $validated = $request->validate([
+            'test_phone' => ['nullable', 'string', 'max:25'],
         ]);
 
-        activity_log('communications.test_whatsapp', "Sent test WhatsApp template to {$recipient}");
+        $recipient = trim((string) ($validated['test_phone'] ?? $owner->phone ?? ''));
+        if ($recipient === '') {
+            return redirect()->route('owner.communications.index', ['#tabWhatsapp'])
+                ->with('error', 'Please enter a valid recipient phone number before testing WhatsApp Cloud API.');
+        }
+
+        $result = $whatsapp->sendApprovedTemplate(
+            $owner,
+            $recipient,
+            'hello_world',
+            [],
+            'en_US'
+        );
+
+        activity_log('communications.test_whatsapp', "WhatsApp test to {$recipient} ({$result['status']})");
+
+        if (! $result['ok']) {
+            return redirect()->route('owner.communications.index', ['#tabWhatsapp'])
+                ->with('warning', 'WhatsApp message was not delivered: ' . ($result['error'] ?? 'Check Meta credentials.'));
+        }
 
         return redirect()->route('owner.communications.index', ['#tabWhatsapp'])
-            ->with('success', "Test WhatsApp template logged for {$recipient}.");
+            ->with('success', "WhatsApp message sent via Meta Cloud API to {$recipient}.");
     }
 
     protected function resolveSetting(Owner $owner): OwnerCommunicationSetting

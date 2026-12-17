@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\RegistrationOtpMail;
 use App\Models\Owner;
 use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\User;
 use Database\Seeders\PlanSeeder;
 use Database\Seeders\RolePermissionSeeder;
@@ -103,14 +104,24 @@ class ExampleTest extends TestCase
 
     public function test_role_middleware_blocks_cross_role_access(): void
     {
-        $this->seed([RolePermissionSeeder::class]);
+        $this->seed([RolePermissionSeeder::class, PlanSeeder::class]);
 
         $customer = User::factory()->create(['role' => 'customer']);
         $ownerUser = User::factory()->create(['role' => 'owner']);
-        Owner::create([
+        $owner = Owner::create([
             'user_id' => $ownerUser->id,
             'business_name' => 'Owner One Turf',
             'slug' => 'owner-one-turf',
+            'status' => 'active',
+        ]);
+        $plan = Plan::firstOrFail();
+        Subscription::create([
+            'owner_id' => $owner->id,
+            'plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'amount' => $plan->monthly_price,
+            'starts_at' => now(),
+            'ends_at' => now()->addMonth(),
             'status' => 'active',
         ]);
 

@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmailOtp;
+use App\Models\Plan;
 use App\Models\User;
 use App\Services\OtpService;
+use App\Services\PaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -39,7 +41,7 @@ class OtpVerificationController extends Controller
         return view('auth.verify-otp', compact('user', 'latestOtp', 'cooldown'));
     }
 
-    public function verify(Request $request, OtpService $otpService): RedirectResponse
+    public function verify(Request $request, OtpService $otpService, PaymentService $paymentService): RedirectResponse
     {
         $user = $this->resolvePendingUser($request);
         if (! $user) {
@@ -69,6 +71,24 @@ class OtpVerificationController extends Controller
         activity_log('user.otp_verified', "Verified email OTP for {$user->email}", $user);
 
         if ($user->isOwner() && $user->owner?->status === 'pending') {
+            $owner = $user->owner;
+            $hasPendingPayment = $owner->subscriptionPayments()->where('status', 'pending')->exists();
+
+            if (! $hasPendingPayment) {
+                $plan = $owner->pending_plan_id
+                    ? Plan::where('is_active', true)->find($owner->pending_plan_id)
+                    : Plan::where('is_active', true)->orderBy('sort_order')->first();
+
+                if ($plan) {
+                    $paymentService->initiateOwnerRegistrationCheckout(
+                        $owner,
+                        $plan,
+                        $owner->pending_billing_cycle ?: 'monthly',
+                        (bool) $owner->pending_auto_renew
+                    );
+                }
+            }
+
             return redirect()->route('owner.registration.checkout')
                 ->with('success', 'Email verified! Complete your Owner plan payment to activate your portal.');
         }

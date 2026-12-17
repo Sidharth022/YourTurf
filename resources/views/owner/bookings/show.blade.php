@@ -92,6 +92,23 @@
                             @empty
                                 <p class="text-muted mb-0">No payments captured yet.</p>
                             @endforelse
+                            @if ($booking->refunds && $booking->refunds->isNotEmpty())
+                                <div class="border-top mt-2 pt-2">
+                                    <div class="fw-semibold text-danger mb-1">Refund Records</div>
+                                    @foreach ($booking->refunds as $ref)
+                                        <div class="d-flex justify-content-between align-items-center py-1">
+                                            <div>
+                                                <span class="fw-semibold">{{ $ref->refund_reference }}</span>
+                                                <span class="badge bg-light text-dark border ms-1">{{ ucfirst($ref->status) }}</span>
+                                                @if ($ref->gateway_refund_id)
+                                                    <div class="text-muted" style="font-size:0.74rem;"><code>{{ $ref->gateway_refund_id }}</code></div>
+                                                @endif
+                                            </div>
+                                            <span class="text-danger fw-semibold">-₹{{ number_format((float) $ref->amount, 0) }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
                     </div>
                 </div>

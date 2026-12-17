@@ -32,6 +32,7 @@ class SubscriptionLifecycleMail extends Mailable
             'renewed' => 'Auto-Renewal Receipt' . ($invoice ? " ({$invoice})" : '') . " - {$planName} | {$siteName}",
             'upgraded' => "Plan Switched to {$planName}" . ($invoice ? " ({$invoice})" : '') . " | {$siteName}",
             'payment_failed' => "Action Required: {$planName} Auto-Renewal Payment Failed | {$siteName}",
+            'expiring_soon' => "Reminder: Your {$planName} Subscription Renews / Expires Soon | {$siteName}",
             'autorenew_cancelled' => "Auto-Renewal Cancelled: {$planName} | {$siteName}",
             default => "Subscription Activated: {$planName} | {$siteName}",
         };

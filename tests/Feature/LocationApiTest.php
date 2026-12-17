@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Owner;
+use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\Turf;
 use App\Models\User;
 use App\Services\LocationService;
@@ -113,6 +115,16 @@ class LocationApiTest extends TestCase
             'email' => 'westzone@example.test',
             'state' => 'Maharashtra',
             'city' => 'Pune',
+            'status' => 'active',
+        ]);
+        $plan = Plan::firstOrFail();
+        Subscription::create([
+            'owner_id' => $owner->id,
+            'plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'amount' => $plan->monthly_price,
+            'starts_at' => now(),
+            'ends_at' => now()->addMonth(),
             'status' => 'active',
         ]);
 

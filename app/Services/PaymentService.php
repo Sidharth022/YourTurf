@@ -51,6 +51,14 @@ class PaymentService
     }
 
     /**
+     * Never allow silent sandbox payment bypasses in production environments.
+     */
+    public function allowDemoSandboxFallback(): bool
+    {
+        return ! app()->environment('production');
+    }
+
+    /**
      * Determine whether real Razorpay Orders & Checkout JS should be used.
      */
     public function isLiveCheckoutConfigured(?PaymentGatewaySetting $gateway = null): bool
@@ -60,6 +68,28 @@ class PaymentService
         return (bool) $gateway->is_active
             && ! $this->isSandboxKey($gateway->key_id)
             && ! empty($gateway->key_secret);
+    }
+
+    /**
+     * Assert payment gateway is safe to accept payments (fail closed in production).
+     *
+     * @throws ValidationException
+     */
+    public function assertCheckoutConfiguredOrThrow(?PaymentGatewaySetting $gateway = null): void
+    {
+        $gateway ??= $this->getGateway();
+
+        if (! $gateway->is_active) {
+            throw ValidationException::withMessages([
+                'payment' => 'Razorpay payment gateway is currently disabled by the platform administrator.',
+            ]);
+        }
+
+        if (! $this->isLiveCheckoutConfigured($gateway) && ! $this->allowDemoSandboxFallback()) {
+            throw ValidationException::withMessages([
+                'payment' => 'Live Razorpay gateway keys are not configured for production. Payments are paused.',
+            ]);
+        }
     }
 
     /**
@@ -133,6 +163,12 @@ class PaymentService
                     'payment' => 'Unable to connect to Razorpay right now. Please try again shortly.',
                 ]);
             }
+        }
+
+        if (! $this->allowDemoSandboxFallback()) {
+            throw ValidationException::withMessages([
+                'payment' => 'Live Razorpay gateway keys are missing in production.',
+            ]);
         }
 
         return [
@@ -274,6 +310,8 @@ class PaymentService
         $amountPaise = max(100, (int) round($totalAmount * 100));
 
         if (! $this->isLiveCheckoutConfigured($gateway)) {
+            $this->assertCheckoutConfiguredOrThrow($gateway);
+
             $sandboxPlanId = 'plan_test_' . Str::upper(Str::random(10));
             $plan->update([
                 $field => $sandboxPlanId,
@@ -412,6 +450,98 @@ class PaymentService
     }
 
     /**
+     * Issue a real Razorpay refund via REST API when live checkout is active.
+     *
+     * @return array{ok: bool, refund_id: ?string, status: string, error: ?string}
+     */
+    public function refundPayment(string $gatewayPaymentId, float $amountInInr, array $notes = []): array
+    {
+        $gateway = $this->getGateway();
+        $amountPaise = max(100, (int) round($amountInInr * 100));
+
+        if ($gatewayPaymentId === '') {
+            return [
+                'ok' => false,
+                'refund_id' => null,
+                'status' => 'failed',
+                'error' => 'Missing Razorpay payment ID for refund.',
+            ];
+        }
+
+        $isMockPaymentId = str_starts_with($gatewayPaymentId, 'pay_test_')
+            || str_starts_with($gatewayPaymentId, 'pay_seed_')
+            || str_starts_with($gatewayPaymentId, 'pay_');
+
+        if ($this->isLiveCheckoutConfigured($gateway) && ! str_starts_with($gatewayPaymentId, 'pay_test_') && ! str_starts_with($gatewayPaymentId, 'pay_seed_')) {
+            try {
+                $cleanNotes = [];
+                foreach (array_slice($notes, 0, 15, true) as $k => $v) {
+                    $cleanNotes[(string) $k] = Str::limit(is_scalar($v) ? (string) $v : json_encode($v), 250, '');
+                }
+
+                $response = Http::withBasicAuth($gateway->key_id, $gateway->key_secret)
+                    ->timeout(12)
+                    ->post('https://api.razorpay.com/v1/payments/' . urlencode($gatewayPaymentId) . '/refund', [
+                        'amount' => $amountPaise,
+                        'speed' => 'normal',
+                        'notes' => $cleanNotes,
+                    ]);
+
+                if ($response->successful() && $response->json('id')) {
+                    return [
+                        'ok' => true,
+                        'refund_id' => (string) $response->json('id'),
+                        'status' => 'processed',
+                        'error' => null,
+                    ];
+                }
+
+                $errorMsg = $response->json('error.description') ?: ('HTTP ' . $response->status());
+                Log::warning('Razorpay refund failed', [
+                    'payment_id' => $gatewayPaymentId,
+                    'amount_paise' => $amountPaise,
+                    'error' => $errorMsg,
+                ]);
+
+                return [
+                    'ok' => false,
+                    'refund_id' => null,
+                    'status' => 'failed',
+                    'error' => $errorMsg,
+                ];
+            } catch (\Throwable $e) {
+                Log::warning('Razorpay refund exception', [
+                    'payment_id' => $gatewayPaymentId,
+                    'message' => $e->getMessage(),
+                ]);
+
+                return [
+                    'ok' => false,
+                    'refund_id' => null,
+                    'status' => 'failed',
+                    'error' => $e->getMessage(),
+                ];
+            }
+        }
+
+        if (! $this->allowDemoSandboxFallback()) {
+            return [
+                'ok' => false,
+                'refund_id' => null,
+                'status' => 'failed',
+                'error' => 'Live Razorpay credentials required for production refunds.',
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'refund_id' => 'rfnd_test_' . Str::upper(Str::random(10)),
+            'status' => 'processed',
+            'error' => null,
+        ];
+    }
+
+    /**
      * Activate an Owner's registration/plan subscription and mark the payment as paid (idempotent).
      */
     public function completeOwnerSubscriptionPayment(
@@ -421,8 +551,9 @@ class PaymentService
         ?string $gatewaySignature = null
     ): SubscriptionPayment {
         $wasNewlyCompleted = false;
+        $priorAutoRenewSubIds = [];
 
-        $completed = DB::transaction(function () use ($payment, $method, $gatewayPaymentId, $gatewaySignature, &$wasNewlyCompleted): SubscriptionPayment {
+        $completed = DB::transaction(function () use ($payment, $method, $gatewayPaymentId, $gatewaySignature, &$wasNewlyCompleted, &$priorAutoRenewSubIds): SubscriptionPayment {
             $payment = SubscriptionPayment::where('id', $payment->id)->lockForUpdate()->firstOrFail();
 
             if ($payment->status === 'paid') {
@@ -439,7 +570,7 @@ class PaymentService
                 ? now()->addYear()
                 : now()->addMonth();
 
-            // Cancel any previous active/trialing/pending subscriptions cleanly only after payment succeeds
+            // Cancel any previous active/trialing/pending subscriptions in DB and capture Razorpay subscription IDs to cancel remotely
             if ($owner) {
                 $priorSubs = $owner->subscriptions()
                     ->where('id', '!=', $subscription?->id ?? 0)
@@ -447,16 +578,16 @@ class PaymentService
                     ->get();
 
                 foreach ($priorSubs as $priorSub) {
-                    if ($priorSub->auto_renew && $priorSub->razorpay_subscription_id) {
-                        $priorSub->update([
-                            'status' => 'cancelled',
-                            'auto_renew' => false,
-                            'cancelled_at' => now(),
-                            'next_billing_at' => null,
-                        ]);
-                    } else {
-                        $priorSub->update(['status' => 'cancelled']);
+                    if ($priorSub->auto_renew && ! empty($priorSub->razorpay_subscription_id)) {
+                        $priorAutoRenewSubIds[] = (string) $priorSub->razorpay_subscription_id;
                     }
+
+                    $priorSub->update([
+                        'status' => 'cancelled',
+                        'auto_renew' => false,
+                        'cancelled_at' => now(),
+                        'next_billing_at' => null,
+                    ]);
                 }
             }
 
@@ -478,11 +609,17 @@ class PaymentService
                     'ends_at' => $endsAt,
                     'next_billing_at' => $subscription->auto_renew ? $endsAt : null,
                     'cancelled_at' => null,
+                    'expiry_reminder_sent_at' => null,
                 ]);
             }
 
             if ($owner && $owner->status === 'pending') {
-                $owner->update(['status' => 'active']);
+                $owner->update([
+                    'status' => 'active',
+                    'pending_plan_id' => null,
+                    'pending_billing_cycle' => null,
+                    'pending_auto_renew' => false,
+                ]);
             }
 
             activity_log(
@@ -501,6 +638,11 @@ class PaymentService
             return $payment->fresh(['owner.user', 'subscription.plan', 'plan']);
         });
 
+        // Cancel replaced Razorpay recurring subscriptions on Razorpay API outside DB locks so owners are never billed twice
+        foreach (array_unique($priorAutoRenewSubIds) as $oldRzpSubId) {
+            $this->cancelRemoteRazorpaySubscriptionId($oldRzpSubId, false);
+        }
+
         if ($wasNewlyCompleted && $completed->owner && $completed->subscription) {
             $eventType = match ($completed->payment_type) {
                 'upgrade' => 'upgraded',
@@ -517,6 +659,41 @@ class PaymentService
         }
 
         return $completed;
+    }
+
+    /**
+     * Cancel an existing Razorpay Subscription ID directly via REST API (used after plan upgrades).
+     */
+    public function cancelRemoteRazorpaySubscriptionId(string $rzpSubId, bool $cancelAtCycleEnd = false): void
+    {
+        $gateway = $this->getGateway();
+        if (
+            $rzpSubId === ''
+            || str_starts_with($rzpSubId, 'sub_test_')
+            || ! $this->isLiveCheckoutConfigured($gateway)
+        ) {
+            return;
+        }
+
+        try {
+            $res = Http::withBasicAuth($gateway->key_id, $gateway->key_secret)
+                ->timeout(10)
+                ->post('https://api.razorpay.com/v1/subscriptions/' . urlencode($rzpSubId) . '/cancel', [
+                    'cancel_at_cycle_end' => $cancelAtCycleEnd ? 1 : 0,
+                ]);
+
+            if (! $res->successful() && $res->status() !== 400) {
+                Log::warning('Failed to cancel replaced Razorpay subscription remotely', [
+                    'razorpay_subscription_id' => $rzpSubId,
+                    'status' => $res->status(),
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Exception cancelling replaced Razorpay subscription remotely', [
+                'razorpay_subscription_id' => $rzpSubId,
+                'message' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -564,6 +741,7 @@ class PaymentService
         $rzpPlanId = $this->ensureRazorpayPlanId($plan, $cycle);
         $invoiceNumber = $this->nextInvoiceNumber();
         $gateway = $this->getGateway();
+        $this->assertCheckoutConfiguredOrThrow($gateway);
 
         $rzpSubscriptionId = 'sub_test_' . Str::upper(Str::random(10));
         $rzpShortUrl = null;
@@ -695,6 +873,35 @@ class PaymentService
             ? Carbon::createFromTimestamp((int) $subscriptionEntity['current_end'])
             : ($subscription->billing_cycle === 'yearly' ? now()->addYear() : now()->addMonth());
 
+        // Require a real Razorpay payment ID before creating any paid cycle invoice
+        if (! $paymentId) {
+            return null;
+        }
+
+        // Guard against stale cancelled/upgraded Razorpay subscriptions re-activating locally
+        $ownerActive = $subscription->owner->activeSubscription();
+        if (
+            $subscription->status === 'cancelled'
+            || $subscription->cancelled_at !== null
+            || ($ownerActive && (int) $ownerActive->id !== (int) $subscription->id)
+        ) {
+            Log::warning('Stray webhook payment arrived for cancelled/replaced Razorpay subscription; cancelling and refunding', [
+                'razorpay_subscription_id' => $rzpSubId,
+                'payment_id' => $paymentId,
+            ]);
+
+            $this->cancelRemoteRazorpaySubscriptionId($rzpSubId, false);
+            $chargedInr = isset($paymentEntity['amount']) && (int) $paymentEntity['amount'] > 0
+                ? round(((float) $paymentEntity['amount']) / 100, 2)
+                : (float) ($subscription->billing_cycle === 'yearly' ? $subscription->plan->yearly_price : $subscription->plan->monthly_price);
+            $this->refundPayment($paymentId, $chargedInr, [
+                'reason' => 'Stale payment captured on cancelled/replaced subscription',
+                'razorpay_subscription_id' => $rzpSubId,
+            ]);
+
+            return null;
+        }
+
         // Cycle 1: settle initial pending payment cleanly if awaiting webhook
         $pending = SubscriptionPayment::where('razorpay_subscription_id', $rzpSubId)
             ->where('status', 'pending')
@@ -715,12 +922,10 @@ class PaymentService
             return $completed->fresh();
         }
 
-        // Deduplicate if Razorpay retries the same webhook
-        if ($paymentId) {
-            $existing = SubscriptionPayment::where('razorpay_payment_id', $paymentId)->first();
-            if ($existing) {
-                return $existing;
-            }
+        // Deduplicate if Razorpay retries the same payment webhook
+        $existing = SubscriptionPayment::where('razorpay_payment_id', $paymentId)->first();
+        if ($existing) {
+            return $existing;
         }
 
         $plan = $subscription->plan;
@@ -728,9 +933,22 @@ class PaymentService
         $baseAmount = $subscription->billing_cycle === 'yearly'
             ? (float) $plan->yearly_price
             : (float) $plan->monthly_price;
+        $gstRate = (bool) setting('gst_enabled', false) ? (float) setting('gst_percentage', 18) : 0.0;
+        $expectedTotal = round($baseAmount + round($baseAmount * ($gstRate / 100), 2), 2);
         $chargedTotal = isset($paymentEntity['amount']) && (int) $paymentEntity['amount'] > 0
             ? round(((float) $paymentEntity['amount']) / 100, 2)
-            : $baseAmount;
+            : $expectedTotal;
+
+        if (isset($paymentEntity['amount']) && abs($chargedTotal - $expectedTotal) >= 1.0 && $chargedTotal < $baseAmount) {
+            Log::warning('Rejected underpaid Razorpay subscription webhook charge', [
+                'razorpay_subscription_id' => $rzpSubId,
+                'expected' => $expectedTotal,
+                'charged' => $chargedTotal,
+            ]);
+
+            return null;
+        }
+
         $gstAmount = max(0, round($chargedTotal - $baseAmount, 2));
 
         $renewalPayment = DB::transaction(function () use (
@@ -971,12 +1189,22 @@ class PaymentService
         string $billingCycle,
         string $paymentType
     ): SubscriptionPayment {
-        return DB::transaction(function () use ($owner, $plan, $billingCycle, $paymentType): SubscriptionPayment {
-            $amount = $billingCycle === 'yearly' ? (float) $plan->yearly_price : (float) $plan->monthly_price;
-            $gstRate = (bool) setting('gst_enabled', false) ? (float) setting('gst_percentage', 18) : 0.0;
-            $gstAmount = round($amount * ($gstRate / 100), 2);
-            $totalAmount = round($amount + $gstAmount, 2);
+        $amount = $billingCycle === 'yearly' ? (float) $plan->yearly_price : (float) $plan->monthly_price;
+        $gstRate = (bool) setting('gst_enabled', false) ? (float) setting('gst_percentage', 18) : 0.0;
+        $gstAmount = round($amount * ($gstRate / 100), 2);
+        $totalAmount = round($amount + $gstAmount, 2);
 
+        $invoiceNumber = $this->nextInvoiceNumber();
+
+        // Create external Razorpay order OUTSIDE any DB lock/transaction
+        $order = $this->createOrder($totalAmount, $invoiceNumber, [
+            'owner_id' => $owner->id,
+            'plan' => $plan->slug,
+            'type' => $paymentType,
+            'invoice' => $invoiceNumber,
+        ]);
+
+        return DB::transaction(function () use ($owner, $plan, $billingCycle, $paymentType, $amount, $gstAmount, $totalAmount, $invoiceNumber, $order): SubscriptionPayment {
             $subscription = Subscription::create([
                 'owner_id' => $owner->id,
                 'plan_id' => $plan->id,
@@ -984,14 +1212,6 @@ class PaymentService
                 'status' => 'pending_payment',
                 'amount_paid' => 0,
                 'notes' => ucfirst($paymentType) . ' to ' . $plan->name . ' (' . ucfirst($billingCycle) . ')',
-            ]);
-
-            $invoiceNumber = $this->nextInvoiceNumber();
-            $order = $this->createOrder($totalAmount, $invoiceNumber, [
-                'owner_id' => $owner->id,
-                'plan' => $plan->slug,
-                'type' => $paymentType,
-                'invoice' => $invoiceNumber,
             ]);
 
             return SubscriptionPayment::create([
@@ -1019,9 +1239,8 @@ class PaymentService
 
     protected function nextInvoiceNumber(): string
     {
-        $sequence = ((int) SubscriptionPayment::max('id')) + 1001;
         do {
-            $invoice = 'INV-' . now()->format('Y') . '-' . str_pad((string) $sequence++, 4, '0', STR_PAD_LEFT);
+            $invoice = 'INV-' . now()->format('Y') . '-' . Str::upper(Str::random(8));
         } while (SubscriptionPayment::where('invoice_number', $invoice)->exists());
 
         return $invoice;

@@ -281,8 +281,25 @@ class AllModulesVerificationTest extends TestCase
         $this->post(route('owner.bookings.status', $booking), ['status' => 'confirmed'])->assertRedirect();
         $this->post(route('owner.bookings.status', $booking), ['status' => 'completed'])->assertRedirect();
         $this->assertSame('completed', $booking->fresh()->status);
+
+        // Completed bookings cannot be cancelled retroactively
         $this->post(route('owner.bookings.cancel', $booking), ['reason' => 'Rainout'])->assertRedirect();
-        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame('completed', $booking->fresh()->status);
+
+        // Active walk-in bookings can still be cancelled cleanly
+        $this->post(route('owner.bookings.store'), [
+            'turf_id' => $turf->id,
+            'booking_date' => $walkinDate->toDateString(),
+            'slot_keys' => [$walkinDate->copy()->setTime(15, 0)->format('Y-m-d H:i')],
+            'customer_name' => 'Pro Walk-in Squad Two',
+            'customer_phone' => '9820012346',
+            'player_count' => 10,
+            'manual_payment_status' => 'unpaid',
+            'manual_payment_method' => 'offline_cash',
+        ])->assertRedirect();
+        $cancelableBooking = $owner->bookings()->latest('id')->firstOrFail();
+        $this->post(route('owner.bookings.cancel', $cancelableBooking), ['reason' => 'Rainout'])->assertRedirect();
+        $this->assertSame('cancelled', $cancelableBooking->fresh()->status);
 
         // Services update & destroy
         $service = $owner->services()->firstOrFail();

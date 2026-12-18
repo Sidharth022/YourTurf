@@ -6,7 +6,7 @@
 
 @section('content')
     <div class="mb-4">
-        <div class="small fw-semibold text-uppercase mb-1" style="color: #0F7B56; letter-spacing: 0.06em;">Set New Password</div>
+        <div class="auth-eyebrow">Set New Password</div>
         <h3 class="fw-semibold mb-1">Reset your password</h3>
         <p class="text-muted small mb-0">Enter your email and choose a new password below.</p>
     </div>

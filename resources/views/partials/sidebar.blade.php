@@ -2,9 +2,9 @@
     $user = auth()->user();
 @endphp
 
-<div class="d-flex justify-content-between align-items-center px-3 pb-2 border-bottom d-lg-none">
-    <span class="fw-bold">{{ ucfirst($user->role) }} Menu</span>
-    <button class="btn btn-sm btn-link text-dark" id="sidebarClose" type="button"><i class="bi bi-x-lg"></i></button>
+<div class="sidebar-mobile-head d-flex justify-content-between align-items-center border-bottom mb-2 d-lg-none">
+    <span class="fw-semibold">Menu</span>
+    <button class="ts-icon-btn" id="sidebarClose" type="button" aria-label="Close menu"><i class="bi bi-x-lg"></i></button>
 </div>
 
 @if ($user->isAdmin())
@@ -64,13 +64,13 @@
         $hasAnalytics = plan_allows('analytics_enabled', $owner);
     @endphp
 
-    <div class="px-3 mb-2">
-        <div class="rounded-3 bg-light border px-2 py-2 small">
-            <div class="fw-semibold text-truncate">{{ $owner?->business_name ?? 'Owner Tenant' }}</div>
-            <div class="d-flex justify-content-between align-items-center mt-1">
-                <span class="badge bg-success bg-opacity-10 text-success">{{ $activePlan?->name ?? 'No Active Plan' }}</span>
-                <a href="{{ route('owner.subscription.index') }}" class="small text-decoration-none">Manage</a>
-            </div>
+    <div class="ts-tenant-card">
+        <div class="tenant-name text-truncate">{{ $owner?->business_name ?? 'Owner Tenant' }}</div>
+        <div class="d-flex justify-content-between align-items-center mt-1">
+            <span class="tenant-plan d-inline-flex align-items-center gap-1">
+                <i class="bi bi-patch-check{{ $activePlan ? '-fill text-success' : '' }}"></i>{{ $activePlan?->name ?? 'No active plan' }}
+            </span>
+            <a href="{{ route('owner.subscription.index') }}">Manage</a>
         </div>
     </div>
 

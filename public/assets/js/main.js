@@ -84,14 +84,16 @@ document.addEventListener('DOMContentLoaded', function () {
         position: 'right',
         close: true,
         stopOnFocus: true,
+        // Keep toasts clear of the fixed workspace topbar (user menu sits top-right)
+        offset: { x: 0, y: document.querySelector('.ts-topbar') ? 56 : 0 },
         style: {
           background: palette[type] || palette.success,
           color: '#FFFFFF',
           borderRadius: '10px',
           boxShadow: '0 12px 28px rgba(15, 23, 42, 0.16)',
           fontFamily: 'inherit',
-          fontSize: '0.88rem',
-          fontWeight: '600',
+          fontSize: '0.875rem',
+          fontWeight: '500',
           padding: '12px 18px',
           zIndex: '99999'
         }

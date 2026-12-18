@@ -126,7 +126,7 @@
                         <tbody>
                             @forelse ($recentPayments as $payment)
                                 <tr>
-                                    <td class="fw-semibold">
+                                    <td class="fw-semibold text-nowrap">
                                         <a href="{{ route('admin.transactions.receipt', $payment) }}">{{ $payment->invoice_number }}</a>
                                     </td>
                                     <td>{{ $payment->owner?->business_name ?? '—' }}</td>

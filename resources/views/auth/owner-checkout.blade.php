@@ -4,6 +4,8 @@
 @section('hero_title', 'Activate Your Turf Owner Portal')
 @section('hero_subtitle', 'Complete your paid Turf Owner onboarding (Starter ₹499, Growth +Services ₹999, or Pro Scale ₹1,999) to unlock your workspace.')
 
+@section('auth_width', '520px')
+
 @section('content')
     <div class="mb-3">
         <span class="badge bg-warning text-dark mb-1">Step 2 of 2 &bull; Paid Owner Activation</span>

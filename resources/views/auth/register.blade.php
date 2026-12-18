@@ -4,6 +4,8 @@
 @section('hero_title', 'Launch your turf or book matches faster.')
 @section('hero_subtitle', 'Players join free. Turf owners activate online booking and venue tools in 3 quick steps.')
 
+@section('auth_width', '520px')
+
 @section('content')
     <div class="mb-3">
         <h3 class="fw-semibold mb-1">Create account</h3>

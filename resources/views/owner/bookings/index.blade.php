@@ -90,7 +90,7 @@
                     @forelse ($bookings as $booking)
                         <tr>
                             <td>
-                                <div class="fw-bold">{{ $booking->booking_reference }}</div>
+                                <div class="fw-bold text-nowrap">{{ $booking->booking_reference }}</div>
                                 <span class="badge bg-light text-dark border">{{ ucfirst($booking->booking_type) }}</span>
                             </td>
                             <td>

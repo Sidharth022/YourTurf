@@ -44,7 +44,8 @@
     font-size: clamp(2.15rem, 4.1vw, 3.25rem);
     font-weight: 800;
     line-height: 1.1;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
+    word-spacing: 0.06em;
     color: #0D1912;
 }
 
@@ -53,7 +54,8 @@
     font-size: clamp(1.65rem, 2.8vw, 2.3rem);
     font-weight: 700;
     line-height: 1.18;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.018em;
+    word-spacing: 0.05em;
     color: #0D1912;
 }
 
@@ -614,3 +616,18 @@
 }
 
 
+
+/* Section dividers drawn on gutter rows (.row.g-5.border-bottom) overshot the
+   container by the row's negative gutter margins; inset the line to the content. */
+.yt-section .row.border-bottom {
+    position: relative;
+    border-bottom: 0 !important;
+}
+.yt-section .row.border-bottom::after {
+    content: "";
+    position: absolute;
+    left: calc(var(--bs-gutter-x) * 0.5);
+    right: calc(var(--bs-gutter-x) * 0.5);
+    bottom: 0;
+    border-bottom: 1px solid var(--bs-border-color, #E5ECE8);
+}

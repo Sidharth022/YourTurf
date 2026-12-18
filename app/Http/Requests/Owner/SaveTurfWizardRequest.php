@@ -50,6 +50,8 @@ class SaveTurfWizardRequest extends FormRequest
             // Step 3: Operating Hours
             'open_247' => ['nullable', 'boolean'],
             'weekly_hours' => ['nullable', 'array'],
+            'weekly_hours.*.open' => ['nullable', 'string', 'regex:/^(?:[01]?\d|2[0-3])(?:[:.][0-5]\d)?$/'],
+            'weekly_hours.*.close' => ['nullable', 'string', 'regex:/^(?:(?:[01]?\d|2[0-3])(?:[:.][0-5]\d)?|24(?:[:.]00)?)$/'],
             'closed_dates_json' => ['nullable', 'string'],
 
             // Step 4: Pricing Per 30-Min Slot
@@ -76,5 +78,13 @@ class SaveTurfWizardRequest extends FormRequest
             'online_payment_enabled' => ['nullable', 'boolean'],
             'offline_payment_enabled' => ['nullable', 'boolean'],
         ], UpdateTurfCustomizationRequest::customizationRules());
+    }
+
+    public function messages(): array
+    {
+        return [
+            'weekly_hours.*.open.regex' => 'Opening times must be in 24-hour HH:MM format, e.g. 06:00.',
+            'weekly_hours.*.close.regex' => 'Closing times must be in 24-hour HH:MM format, e.g. 23:00, 02:00 or 24:00.',
+        ];
     }
 }

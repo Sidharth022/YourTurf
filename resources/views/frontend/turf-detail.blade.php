@@ -164,7 +164,7 @@
                     @if ($turf->grounds->isNotEmpty())
                         <div class="venue-card mb-4 overflow-hidden" data-reveal>
                             <div class="venue-card-header d-flex justify-content-between align-items-center">
-                                <span><i class="bi bi-grid-3x3-gap me-2" style="color: var(--turf-primary);"></i>Grounds &amp; Courts</span>
+                                <span><i class="bi bi-grid-3x3-gap me-2" style="color: var(--turf-primary-text, var(--turf-primary));"></i>Grounds &amp; Courts</span>
                                 <span class="badge bg-light text-dark border">{{ $turf->grounds->count() }} Active</span>
                             </div>
                             <div class="table-responsive">
@@ -197,7 +197,7 @@
                     <!-- Verified Player Reviews -->
                     <div class="venue-card overflow-hidden" data-reveal>
                         <div class="venue-card-header d-flex justify-content-between align-items-center">
-                            <span><i class="bi bi-chat-quote me-2" style="color: var(--turf-primary);"></i>Verified Player Reviews ({{ $turf->publishedReviews->count() }})</span>
+                            <span><i class="bi bi-chat-quote me-2" style="color: var(--turf-primary-text, var(--turf-primary));"></i>Verified Player Reviews ({{ $turf->publishedReviews->count() }})</span>
                             @if ($avgRating > 0)
                                 <span class="small fw-semibold"><i class="bi bi-star-fill text-warning me-1"></i>{{ number_format($avgRating, 1) }} / 5.0</span>
                             @endif
@@ -257,7 +257,7 @@
                                     @if ($turf->offline_payment_enabled && $turf->onArrivalMinPercent() > 0)
                                         <div class="d-flex justify-content-between pb-2 border-bottom">
                                             <span class="text-muted">On-Arrival Min Deposit</span>
-                                            <strong style="color: var(--turf-primary);">{{ $turf->onArrivalMinPercent() }}% online token</strong>
+                                            <strong style="color: var(--turf-primary-text, var(--turf-primary));">{{ $turf->onArrivalMinPercent() }}% online token</strong>
                                         </div>
                                     @endif
                                     <div class="d-flex justify-content-between">
@@ -279,11 +279,11 @@
                             <h6 class="fw-bold mb-3 d-flex justify-content-between align-items-center">
                                 <span>Daily Operating Hours (24h)</span>
                                 @if ($turf->open_247)
-                                    <span class="badge rounded-pill" style="background: rgba(var(--turf-primary-rgb), 0.14); color: var(--turf-primary);">24×7</span>
+                                    <span class="badge rounded-pill" style="background: rgba(var(--turf-primary-rgb), 0.14); color: var(--turf-primary-text, var(--turf-primary));">24×7</span>
                                 @endif
                             </h6>
                             <div class="small d-grid gap-2">
-                                @foreach (($turf->weekly_hours ?? \App\Models\Turf::defaultWeeklyHours()) as $day => $row)
+                                @foreach ($turf->orderedWeeklyHours() as $day => $row)
                                     <div class="d-flex justify-content-between border-bottom pb-1">
                                         <span class="text-capitalize text-muted">{{ $day }}</span>
                                         <span class="fw-medium tabular-nums">
@@ -418,7 +418,7 @@
                     <p class="text-muted small mb-0">Explore all {{ $totalPhotos }} high-resolution venue photos in interactive fullscreen view.</p>
                 </div>
                 <button type="button" id="openAllGalleryBtn" class="btn btn-outline-dark btn-sm px-3 py-2 fw-semibold">
-                    <i class="bi bi-images me-1" style="color: var(--turf-primary);"></i>All {{ $totalPhotos }} Photos
+                    <i class="bi bi-images me-1" style="color: var(--turf-primary-text, var(--turf-primary));"></i>All {{ $totalPhotos }} Photos
                 </button>
             </div>
 
@@ -565,7 +565,7 @@
                         <div class="row g-3 small mb-4">
                             <div class="col-12">
                                 <div class="d-flex align-items-start gap-2">
-                                    <i class="bi bi-geo-alt-fill fs-5" style="color: var(--turf-primary);"></i>
+                                    <i class="bi bi-geo-alt-fill fs-5" style="color: var(--turf-primary-text, var(--turf-primary));"></i>
                                     <div>
                                         <div class="fw-semibold text-dark">Venue Address</div>
                                         <div class="text-muted">{{ $turf->address }}, {{ $turf->city }}, {{ $turf->state }} {{ $turf->pincode }}</div>
@@ -575,7 +575,7 @@
                             @if ($contactPhone)
                                 <div class="col-sm-6">
                                     <div class="d-flex align-items-start gap-2">
-                                        <i class="bi bi-telephone-fill fs-5" style="color: var(--turf-primary);"></i>
+                                        <i class="bi bi-telephone-fill fs-5" style="color: var(--turf-primary-text, var(--turf-primary));"></i>
                                         <div>
                                             <div class="fw-semibold text-dark">Phone</div>
                                             <a href="tel:{{ preg_replace('/\s+/', '', $contactPhone) }}" class="text-muted text-decoration-none">{{ $contactPhone }}</a>
@@ -586,7 +586,7 @@
                             @if ($contactEmail)
                                 <div class="col-sm-6">
                                     <div class="d-flex align-items-start gap-2">
-                                        <i class="bi bi-envelope-fill fs-5" style="color: var(--turf-primary);"></i>
+                                        <i class="bi bi-envelope-fill fs-5" style="color: var(--turf-primary-text, var(--turf-primary));"></i>
                                         <div>
                                             <div class="fw-semibold text-dark">Email</div>
                                             <a href="mailto:{{ $contactEmail }}" class="text-muted text-decoration-none">{{ $contactEmail }}</a>

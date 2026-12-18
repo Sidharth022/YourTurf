@@ -18,7 +18,20 @@
             <div class="row g-4">
                 <!-- Left Filter Sidebar -->
                 <aside class="col-lg-3">
-                    <form method="GET" action="{{ route('turfs.index') }}" class="card filter-sidebar p-3" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
+                    @php
+                        $activeFilterCount = collect(request()->only(['q', 'state', 'city', 'sport', 'ground_type', 'max_price']))
+                            ->filter(fn ($value) => filled($value) && $value !== 'all')
+                            ->count();
+                    @endphp
+                    <button class="btn btn-outline-secondary w-100 d-lg-none d-flex justify-content-between align-items-center mb-3" type="button" data-bs-toggle="collapse" data-bs-target="#turfFilters" aria-expanded="{{ $activeFilterCount ? 'true' : 'false' }}" aria-controls="turfFilters">
+                        <span><i class="bi bi-sliders me-2"></i>Filters &amp; sort</span>
+                        @if ($activeFilterCount)
+                            <span class="badge bg-success rounded-pill">{{ $activeFilterCount }} active</span>
+                        @else
+                            <i class="bi bi-chevron-down"></i>
+                        @endif
+                    </button>
+                    <form method="GET" action="{{ route('turfs.index') }}" id="turfFilters" class="card filter-sidebar p-3 collapse d-lg-block {{ $activeFilterCount ? 'show' : '' }}" data-location-group data-states-url="{{ route('locations.states') }}" data-cities-url="{{ route('locations.cities') }}">
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <h6 class="mb-0 fw-semibold">Filters</h6>
                             <a href="{{ route('turfs.index') }}" class="small">Reset</a>
@@ -94,6 +107,10 @@
                         @forelse ($turfs as $turf)
                             @php
                                 $avg = $turf->published_reviews_avg_rating ? number_format((float) $turf->published_reviews_avg_rating, 1) : 'New';
+                                $todayHours = $turf->orderedWeeklyHours()[strtolower(now()->format('l'))];
+                                $hoursLabel = $turf->open_247
+                                    ? 'Open 24h'
+                                    : (! empty($todayHours['is_closed']) ? 'Closed today' : 'Today ' . $todayHours['open'] . '–' . $todayHours['close']);
                                 $isFav = in_array($turf->id, $favouriteIds, true);
                             @endphp
                             <div class="col-md-6 col-xl-4">
@@ -111,7 +128,7 @@
                                             @endif
                                         @endauth
                                         <span class="badge bg-white text-dark border position-absolute top-0 end-0 m-2">
-                                            {{ $turf->open_247 ? '24h Open' : '06:00–24:00' }}
+                                            {{ $hoursLabel }}
                                         </span>
                                     </div>
                                     <div class="card-body p-3 d-flex flex-column">
@@ -130,7 +147,7 @@
                                             @endforeach
                                         </div>
                                         <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center gap-2">
-                                            <div class="turf-price">₹{{ number_format((float) $turf->base_rate_30min, 0) }} <small>/ 30m</small></div>
+                                            <div class="turf-price text-nowrap">₹{{ number_format((float) $turf->base_rate_30min, 0) }} <small>/ 30m</small></div>
                                             <div class="d-flex gap-1">
                                                 <a href="{{ route('turfs.book', $turf) }}" class="btn btn-primary btn-sm">Book</a>
                                                 <a href="{{ route('turfs.show', $turf) }}" class="btn btn-outline-primary btn-sm">Details</a>

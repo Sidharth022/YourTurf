@@ -116,7 +116,7 @@ class OwnerDemoSeeder extends Seeder
                 'amenities' => ['Floodlights', 'Parking', 'Washroom', 'Drinking Water'],
                 'open_247' => false,
                 'weekly_hours' => Turf::defaultWeeklyHours(),
-                'closed_dates' => [['date' => '2026-12-25', 'reason' => 'Annual Lighting Maintenance']],
+                'closed_dates' => [['date' => now()->addDays(20)->toDateString(), 'reason' => 'Annual Lighting Maintenance']],
                 'base_rate_30min' => 800,
                 'peak_rate_30min' => 1200,
                 'weekend_rate_30min' => 1000,

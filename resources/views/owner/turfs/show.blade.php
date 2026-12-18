@@ -277,11 +277,19 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Start Time (24h) *</label>
-                            <input type="text" name="start_time" class="form-control" value="18:00" placeholder="HH:MM" required>
+                            <select name="start_time" class="form-select" required>
+                                @foreach (clock_time_options(true, false) as $timeVal => $timeLabel)
+                                    <option value="{{ $timeVal }}" @selected(old('start_time', '18:00') === $timeVal)>{{ $timeLabel }}</option>
+                                @endforeach
+                            </select>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">End Time (24h) *</label>
-                            <input type="text" name="end_time" class="form-control" value="23:00" placeholder="HH:MM" required>
+                            <select name="end_time" class="form-select" required>
+                                @foreach (clock_time_options(false, true) as $timeVal => $timeLabel)
+                                    <option value="{{ $timeVal }}" @selected(old('end_time', '23:00') === $timeVal)>{{ $timeLabel }}</option>
+                                @endforeach
+                            </select>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Rate / 30m (₹) *</label>

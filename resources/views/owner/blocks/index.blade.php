@@ -38,11 +38,19 @@
                         <div class="row g-2" id="blockTimeRangeGroup">
                             <div class="col-6">
                                 <label class="form-label fw-semibold">Start Time (24h)</label>
-                                <input type="text" name="start_time" class="form-control" value="14:00" placeholder="HH:MM">
+                                <select name="start_time" class="form-select">
+                                    @foreach (clock_time_options(true, false) as $timeVal => $timeLabel)
+                                        <option value="{{ $timeVal }}" @selected(old('start_time', '14:00') === $timeVal)>{{ $timeLabel }}</option>
+                                    @endforeach
+                                </select>
                             </div>
                             <div class="col-6">
                                 <label class="form-label fw-semibold">End Time (24h)</label>
-                                <input type="text" name="end_time" class="form-control" value="18:00" placeholder="HH:MM">
+                                <select name="end_time" class="form-select">
+                                    @foreach (clock_time_options(false, true) as $timeVal => $timeLabel)
+                                        <option value="{{ $timeVal }}" @selected(old('end_time', '18:00') === $timeVal)>{{ $timeLabel }}</option>
+                                    @endforeach
+                                </select>
                             </div>
                         </div>
                         <div>

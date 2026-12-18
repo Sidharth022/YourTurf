@@ -4,7 +4,7 @@
 
 @section('content')
     @php
-        $weeklyHours = $turf->weekly_hours ?: \App\Models\Turf::defaultWeeklyHours();
+        $weeklyHours = $turf->orderedWeeklyHours();
         $closedDates = $turf->closed_dates ?: [];
         $selectedSports = old('sports', $turf->sports ?? ['Box Cricket', 'Football 5v5']);
         $selectedCategoryIds = collect(old('category_ids', $turf->exists ? $turf->categories->pluck('id')->all() : []))->map(fn ($id) => (int) $id)->all();
@@ -187,9 +187,14 @@
                         <h5 class="mb-0"><i class="bi bi-clock text-success me-2"></i>Step 3: Operating Hours (Normal, Overnight &amp; 24×7)</h5>
                         <span class="badge bg-success bg-opacity-10 text-success mt-1">If Close Time is ≤ Open Time (e.g. 18:00 to 02:00), overnight slots extend automatically past midnight</span>
                     </div>
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" id="toggle247" name="open_247" value="1" @checked(old('open_247', $turf->open_247))>
-                        <label class="form-check-label small fw-semibold" for="toggle247">Open 24×7</label>
+                    <div class="d-flex align-items-center gap-3">
+                        <button type="button" id="copyMondayHoursBtn" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-files me-1"></i>Copy Monday to All
+                        </button>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" id="toggle247" name="open_247" value="1" @checked(old('open_247', $turf->open_247))>
+                            <label class="form-check-label small fw-semibold" for="toggle247">Open 24×7</label>
+                        </div>
                     </div>
                 </div>
 
@@ -198,13 +203,30 @@
                         <thead class="table-light"><tr><th>Day</th><th>Open Time (24h)</th><th>Close Time (24h / Overnight)</th><th>Weekly Holiday</th></tr></thead>
                         <tbody>
                             @foreach ($weeklyHours as $day => $row)
-                                <tr>
+                                @php
+                                    $openVal = old("weekly_hours.{$day}.open", $row['open'] ?? '06:00');
+                                    $closeVal = old("weekly_hours.{$day}.close", $row['close'] ?? '24:00');
+                                    $isClosedDay = ! empty(old("weekly_hours.{$day}.is_closed", $row['is_closed'] ?? false));
+                                @endphp
+                                <tr data-hours-row="{{ $day }}">
                                     <td class="fw-semibold text-capitalize">{{ $day }}</td>
-                                    <td><input type="text" name="weekly_hours[{{ $day }}][open]" class="form-control form-control-sm operating-time-input open-time" value="{{ $row['open'] ?? '06:00' }}" placeholder="06:00"></td>
-                                    <td><input type="text" name="weekly_hours[{{ $day }}][close]" class="form-control form-control-sm operating-time-input close-time" value="{{ $row['close'] ?? '24:00' }}" placeholder="23:00 or 02:00"></td>
+                                    <td>
+                                        <select name="weekly_hours[{{ $day }}][open]" class="form-select form-select-sm operating-time-input open-time" data-day="{{ $day }}">
+                                            @foreach (clock_time_options(true, false, $openVal) as $timeVal => $timeLabel)
+                                                <option value="{{ $timeVal }}" @selected($openVal === $timeVal)>{{ $timeLabel }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <select name="weekly_hours[{{ $day }}][close]" class="form-select form-select-sm operating-time-input close-time" data-day="{{ $day }}">
+                                            @foreach (clock_time_options(false, true, $closeVal) as $timeVal => $timeLabel)
+                                                <option value="{{ $timeVal }}" @selected($closeVal === $timeVal)>{{ $timeLabel }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
                                     <td>
                                         <label class="form-check-label">
-                                            <input type="checkbox" name="weekly_hours[{{ $day }}][is_closed]" value="1" class="form-check-input me-1" @checked(! empty($row['is_closed']))>
+                                            <input type="checkbox" name="weekly_hours[{{ $day }}][is_closed]" value="1" class="form-check-input me-1 weekly-closed-toggle" data-day="{{ $day }}" @checked($isClosedDay)>
                                             Closed
                                         </label>
                                     </td>
@@ -245,8 +267,22 @@
                     <div class="col-md-4"><label class="form-label fw-semibold">Base 30-Min Rate (₹) *</label><input type="number" name="base_rate_30min" class="form-control" value="{{ old('base_rate_30min', (int) ($turf->base_rate_30min ?? 800)) }}" data-step-required required></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Peak Hour 30-Min Rate (₹)</label><input type="number" name="peak_rate_30min" class="form-control" value="{{ old('peak_rate_30min', (int) ($turf->peak_rate_30min ?? 1200)) }}"></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Weekend 30-Min Rate (₹)</label><input type="number" name="weekend_rate_30min" class="form-control" value="{{ old('weekend_rate_30min', (int) ($turf->weekend_rate_30min ?? 1000)) }}"></div>
-                    <div class="col-md-4"><label class="form-label fw-semibold">Peak Start Hour (24h)</label><input type="number" name="peak_start_hour" min="0" max="23" class="form-control" value="{{ old('peak_start_hour', $turf->peak_start_hour ?? 18) }}"></div>
-                    <div class="col-md-4"><label class="form-label fw-semibold">Peak End Hour (24h)</label><input type="number" name="peak_end_hour" min="1" max="24" class="form-control" value="{{ old('peak_end_hour', $turf->peak_end_hour ?? 22) }}"></div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Peak Start Time (24h)</label>
+                        <select name="peak_start_hour" class="form-select">
+                            @foreach (clock_hour_options(0, 23) as $hrVal => $hrLabel)
+                                <option value="{{ $hrVal }}" @selected((int) old('peak_start_hour', $turf->peak_start_hour ?? 18) === $hrVal)>{{ $hrLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Peak End Time (24h)</label>
+                        <select name="peak_end_hour" class="form-select">
+                            @foreach (clock_hour_options(1, 24) as $hrVal => $hrLabel)
+                                <option value="{{ $hrVal }}" @selected((int) old('peak_end_hour', $turf->peak_end_hour ?? 22) === $hrVal)>{{ $hrLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Special Offer Discount (%)</label><input type="number" name="special_discount_percent" min="0" max="90" class="form-control" value="{{ old('special_discount_percent', $turf->special_discount_percent ?? 10) }}"></div>
                     <div class="col-12"><label class="form-label fw-semibold">Special Offer Rule Description</label><input type="text" name="special_offer_rule" class="form-control" value="{{ old('special_offer_rule', $turf->special_offer_rule) }}"></div>
                 </div>

@@ -112,6 +112,50 @@ class Turf extends Model
         return $hours;
     }
 
+    /**
+     * Weekly hours in Monday→Sunday order with times normalised to HH:MM.
+     *
+     * MySQL JSON columns re-order object keys (by length, then alphabetically),
+     * so iterating the raw cast array shows days out of order. Older saves may
+     * also hold loose values such as "20" instead of "20:00".
+     */
+    public function orderedWeeklyHours(): array
+    {
+        $stored = is_array($this->weekly_hours) ? $this->weekly_hours : [];
+        $ordered = [];
+
+        foreach (self::defaultWeeklyHours() as $day => $default) {
+            $row = is_array($stored[$day] ?? null) ? $stored[$day] : $default;
+            $ordered[$day] = [
+                'open' => self::normalizeClockTime($row['open'] ?? null, $default['open']),
+                'close' => self::normalizeClockTime($row['close'] ?? null, $default['close']),
+                'is_closed' => ! empty($row['is_closed']),
+            ];
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * Normalise "6", "6:5"-style input to "06:00"/"HH:MM"; allows "24:00" as end of day.
+     * Returns $fallback when the value is not a valid clock time.
+     */
+    public static function normalizeClockTime(mixed $value, string $fallback): string
+    {
+        $value = trim((string) $value);
+
+        if (preg_match('/^(\d{1,2})(?:[:.](\d{2}))?$/', $value, $m)) {
+            $hour = (int) $m[1];
+            $minute = (int) ($m[2] ?? 0);
+
+            if (($hour < 24 && $minute < 60) || ($hour === 24 && $minute === 0)) {
+                return sprintf('%02d:%02d', $hour, $minute);
+            }
+        }
+
+        return $fallback;
+    }
+
     public function owner(): BelongsTo
     {
         return $this->belongsTo(Owner::class);
@@ -272,19 +316,66 @@ class Turf extends Model
         return self::contrastColorForHex($this->themeSecondaryColor());
     }
 
+    /**
+     * Brand colour safe for text on white: the primary colour darkened just enough
+     * to reach WCAG AA (4.5:1). Bright owner colours stay as fills; text stays legible.
+     */
+    public function primaryTextColor(): string
+    {
+        return self::readableOnWhite($this->themePrimaryColor());
+    }
+
     public static function contrastColorForHex(string $hex): string
     {
-        $clean = ltrim($hex, '#');
-        if (strlen($clean) !== 6) {
+        $luminance = self::relativeLuminance($hex);
+        if ($luminance === null) {
             return '#FFFFFF';
         }
 
-        $r = hexdec(substr($clean, 0, 2));
-        $g = hexdec(substr($clean, 2, 2));
-        $b = hexdec(substr($clean, 4, 2));
-        $yiq = (($r * 299) + ($g * 587) + ($b * 114)) / 1000;
+        // WCAG 2 contrast: choose whichever text colour contrasts more with the fill.
+        // (The old YIQ >= 165 cut-off put white text on mid greens like #74BE81 at ~2.2:1.)
+        $darkText = 0.0091; // luminance of #0F172A
+        $contrastWithWhite = 1.05 / ($luminance + 0.05);
+        $contrastWithDark = ($luminance + 0.05) / ($darkText + 0.05);
 
-        return $yiq >= 165 ? '#0F172A' : '#FFFFFF';
+        return $contrastWithDark > $contrastWithWhite ? '#0F172A' : '#FFFFFF';
+    }
+
+    public static function readableOnWhite(string $hex, float $minContrast = 4.5): string
+    {
+        $clean = ltrim($hex, '#');
+        if (! preg_match('/^[0-9A-Fa-f]{6}$/', $clean)) {
+            return '#0F7B56';
+        }
+
+        $rgb = [hexdec(substr($clean, 0, 2)), hexdec(substr($clean, 2, 2)), hexdec(substr($clean, 4, 2))];
+
+        for ($factor = 1.0; $factor > 0; $factor -= 0.04) {
+            $candidate = sprintf('#%02X%02X%02X', ...array_map(fn ($c) => (int) round($c * $factor), $rgb));
+            if (1.05 / (self::relativeLuminance($candidate) + 0.05) >= $minContrast) {
+                return $candidate;
+            }
+        }
+
+        return '#0F172A';
+    }
+
+    public static function relativeLuminance(string $hex): ?float
+    {
+        $clean = ltrim($hex, '#');
+        if (! preg_match('/^[0-9A-Fa-f]{6}$/', $clean)) {
+            return null;
+        }
+
+        $channel = static function (string $pair): float {
+            $c = hexdec($pair) / 255;
+
+            return $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
+        };
+
+        return 0.2126 * $channel(substr($clean, 0, 2))
+            + 0.7152 * $channel(substr($clean, 2, 2))
+            + 0.0722 * $channel(substr($clean, 4, 2));
     }
 
     public static function hexToRgbString(string $hex): string

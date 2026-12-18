@@ -1245,6 +1245,8 @@ body.yt-website .h1,
 body.yt-website .h2,
 body.yt-website .h3 {
   font-family: var(--yt-font-display);
+  /* Plus Jakarta Sans has a narrow space; with negative tracking words visually fuse */
+  word-spacing: 0.04em;
 }
 body.yt-website .slot-btn .slot-rate,
 body.yt-website .slot-btn .slot-meta,

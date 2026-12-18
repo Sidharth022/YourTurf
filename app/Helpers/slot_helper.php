@@ -40,3 +40,57 @@ if (! function_exists('generate_30min_slots')) {
         return $slots;
     }
 }
+
+if (! function_exists('clock_time_options')) {
+    /**
+     * Build 30-minute time picker options in HH:MM => "HH:MM — g:i A" format (supporting 24:00 end-of-day).
+     *
+     * @return array<string, string>
+     */
+    function clock_time_options(
+        bool $includeMidnightStart = true,
+        bool $includeMidnightEnd = false,
+        ?string $ensureValue = null
+    ): array {
+        $options = [];
+        $startMinute = $includeMidnightStart ? 0 : 30;
+
+        for ($mins = $startMinute; $mins <= 1410; $mins += 30) {
+            $hour = intdiv($mins, 60);
+            $minute = $mins % 60;
+            $key = sprintf('%02d:%02d', $hour, $minute);
+            $options[$key] = $key . ' — ' . Carbon::createFromTime($hour, $minute)->format('g:i A');
+        }
+
+        if ($includeMidnightEnd) {
+            $options['24:00'] = '24:00 — 12:00 AM (Midnight)';
+        }
+
+        $ensureValue = $ensureValue !== null ? trim($ensureValue) : null;
+        if ($ensureValue && ! isset($options[$ensureValue])) {
+            $options[$ensureValue] = $ensureValue;
+            ksort($options);
+        }
+
+        return $options;
+    }
+}
+
+if (! function_exists('clock_hour_options')) {
+    /**
+     * Build integer hour picker options (0..23 or 1..24) with human-readable 24h + 12h labels.
+     *
+     * @return array<int, string>
+     */
+    function clock_hour_options(int $fromHour = 0, int $toHour = 23): array
+    {
+        $options = [];
+        for ($h = $fromHour; $h <= $toHour; $h++) {
+            $options[$h] = $h === 24
+                ? '24:00 — 12:00 AM (Midnight)'
+                : sprintf('%02d:00 — %s', $h, Carbon::createFromTime($h, 0)->format('g:i A'));
+        }
+
+        return $options;
+    }
+}

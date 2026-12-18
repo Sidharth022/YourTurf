@@ -114,8 +114,8 @@ class SlotAvailabilityService
             ];
         }
 
-        $openStr = (string) ($dayConfig['open'] ?? '06:00');
-        $closeStr = (string) ($dayConfig['close'] ?? '24:00');
+        $openStr = Turf::normalizeClockTime($dayConfig['open'] ?? null, '06:00');
+        $closeStr = Turf::normalizeClockTime($dayConfig['close'] ?? null, '24:00');
 
         $start = $date->copy()->setTimeFromTimeString($openStr);
         $isOvernight = false;

@@ -10,6 +10,7 @@
     --turf-primary: #0F7B56;
     --turf-primary-rgb: 15, 123, 86;
     --turf-primary-contrast: #FFFFFF;
+    --turf-primary-text: #0F7B56; /* brand colour darkened for text on white (set per turf) */
     --turf-secondary: #0D1912;
     --turf-secondary-rgb: 13, 25, 18;
     --turf-secondary-contrast: #FFFFFF;
@@ -40,7 +41,8 @@ body.turf-microsite {
 .turf-microsite h2,
 .turf-microsite h3 {
     font-family: var(--turf-font-display);
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
+    word-spacing: 0.04em;
 }
 
 .turf-microsite h4,
@@ -229,7 +231,7 @@ body.turf-microsite {
 
 .microsite-header.is-scrolled .microsite-nav-link:hover,
 .microsite-header.is-scrolled .microsite-nav-link.active {
-    color: var(--turf-primary) !important;
+    color: var(--turf-primary-text, var(--turf-primary)) !important;
 }
 
 .microsite-nav-link::after {
@@ -355,7 +357,8 @@ body.turf-microsite {
     font-family: var(--turf-font-display);
     font-size: clamp(2.15rem, 4.4vw, 3.55rem);
     font-weight: 800;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
+    word-spacing: 0.06em;
     line-height: 1.08;
     color: #FFFFFF;
 }
@@ -400,7 +403,7 @@ body.turf-microsite {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.09em;
-    color: var(--turf-primary);
+    color: var(--turf-primary-text, var(--turf-primary));
 }
 
 .section-kicker::before {
@@ -455,7 +458,7 @@ body.turf-microsite {
     font-size: 0.79rem;
     font-weight: 600;
     background: rgba(var(--turf-primary-rgb), 0.09);
-    color: var(--turf-primary);
+    color: var(--turf-primary-text, var(--turf-primary));
     border: 1px solid rgba(var(--turf-primary-rgb), 0.18);
 }
 
@@ -536,7 +539,7 @@ body.turf-microsite {
     padding: 0.3rem 0.7rem;
     border-radius: 8px;
     background: rgba(var(--turf-primary-rgb), 0.11);
-    color: var(--turf-primary);
+    color: var(--turf-primary-text, var(--turf-primary));
     font-weight: 700;
     font-size: 0.92rem;
 }
@@ -770,20 +773,25 @@ body.turf-microsite {
     font-size: 0.84rem;
 }
 
-/* Scroll Reveal */
-[data-reveal] {
+/* Scroll Reveal — only hide when JS has opted in (html.js-reveal), so content
+   stays visible without JavaScript, for crawlers and link previews */
+.js-reveal [data-reveal] {
     opacity: 0;
     transform: translateY(18px);
     transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-reveal].is-visible {
+.js-reveal [data-reveal].is-visible {
     opacity: 1;
     transform: translateY(0);
 }
 
+@media print {
+    .js-reveal [data-reveal] { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-    [data-reveal] {
+    .js-reveal [data-reveal] {
         opacity: 1;
         transform: none;
         transition: none;

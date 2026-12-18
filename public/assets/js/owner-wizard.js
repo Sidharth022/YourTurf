@@ -88,21 +88,82 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // 24x7 Schedule Toggle
+    // 24x7 Schedule Toggle, Row Closed Dimming & Copy Monday Helper
     const toggle247 = document.getElementById('toggle247');
-    if (toggle247) {
-        const sync247State = function () {
-            document.querySelectorAll('.operating-time-input').forEach(function (input) {
-                input.readOnly = toggle247.checked;
-                if (toggle247.checked) {
-                    if (input.classList.contains('open-time')) input.value = '00:00';
-                    if (input.classList.contains('close-time')) input.value = '24:00';
-                }
-            });
-        };
-        toggle247.addEventListener('change', sync247State);
-        sync247State();
+    const copyMondayBtn = document.getElementById('copyMondayHoursBtn');
+    const closedToggles = document.querySelectorAll('.weekly-closed-toggle');
+
+    function setSelectLocked(el, locked) {
+        if (!el) return;
+        if (el.tagName === 'SELECT') {
+            el.classList.toggle('pe-none', locked);
+            el.classList.toggle('bg-light', locked);
+            el.classList.toggle('text-muted', locked);
+            el.tabIndex = locked ? -1 : 0;
+        } else {
+            el.readOnly = locked;
+        }
     }
+
+    function syncHoursRowStates() {
+        const is247 = Boolean(toggle247 && toggle247.checked);
+
+        document.querySelectorAll('[data-hours-row]').forEach(function (row) {
+            const openEl = row.querySelector('.open-time');
+            const closeEl = row.querySelector('.close-time');
+            const closedEl = row.querySelector('.weekly-closed-toggle');
+
+            if (is247) {
+                if (openEl) openEl.value = '00:00';
+                if (closeEl) closeEl.value = '24:00';
+                if (closedEl) closedEl.checked = false;
+            }
+
+            const isClosed = !is247 && Boolean(closedEl && closedEl.checked);
+            row.classList.toggle('opacity-50', isClosed);
+            setSelectLocked(openEl, is247 || isClosed);
+            setSelectLocked(closeEl, is247 || isClosed);
+        });
+    }
+
+    if (toggle247) {
+        toggle247.addEventListener('change', syncHoursRowStates);
+    }
+
+    closedToggles.forEach(function (cb) {
+        cb.addEventListener('change', syncHoursRowStates);
+    });
+
+    if (copyMondayBtn) {
+        copyMondayBtn.addEventListener('click', function () {
+            const monRow = document.querySelector('[data-hours-row="monday"]');
+            if (!monRow) return;
+
+            if (toggle247 && toggle247.checked) {
+                toggle247.checked = false;
+            }
+
+            const monOpen = monRow.querySelector('.open-time')?.value || '06:00';
+            const monClose = monRow.querySelector('.close-time')?.value || '24:00';
+            const monClosed = Boolean(monRow.querySelector('.weekly-closed-toggle')?.checked);
+
+            document.querySelectorAll('[data-hours-row]').forEach(function (row) {
+                const openEl = row.querySelector('.open-time');
+                const closeEl = row.querySelector('.close-time');
+                const closedEl = row.querySelector('.weekly-closed-toggle');
+                if (openEl) openEl.value = monOpen;
+                if (closeEl) closeEl.value = monClose;
+                if (closedEl) closedEl.checked = monClosed;
+            });
+
+            syncHoursRowStates();
+            if (typeof window.showToast === 'function') {
+                window.showToast('Monday operating hours copied to all 7 days.', 'success');
+            }
+        });
+    }
+
+    syncHoursRowStates();
 
     // Closed Dates Management + JSON Sync
     const addClosedDateBtn = document.getElementById('addClosedDateBtn');

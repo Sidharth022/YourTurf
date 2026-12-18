@@ -247,8 +247,8 @@ class TurfWizardController extends Controller
 
             $row = $input[$day] ?? [];
             $normalized[$day] = [
-                'open' => (string) ($row['open'] ?? $default['open']),
-                'close' => (string) ($row['close'] ?? $default['close']),
+                'open' => Turf::normalizeClockTime($row['open'] ?? null, $default['open']),
+                'close' => Turf::normalizeClockTime($row['close'] ?? null, $default['close']),
                 'is_closed' => ! empty($row['is_closed']),
             ];
         }

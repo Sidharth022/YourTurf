@@ -11,11 +11,13 @@
     <link href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/lightgallery@2.8.3/css/lightgallery-bundle.min.css" rel="stylesheet">
     <link href="{{ asset('assets/css/turf-microsite.css') }}" rel="stylesheet">
+    <script>if ('IntersectionObserver' in window) document.documentElement.classList.add('js-reveal');</script>
     <style>
         :root {
             --turf-primary: {{ $turf->themePrimaryColor() }};
             --turf-primary-rgb: {{ $turf->primaryRgb() }};
             --turf-primary-contrast: {{ $turf->primaryContrastColor() }};
+            --turf-primary-text: {{ $turf->primaryTextColor() }};
             --turf-secondary: {{ $turf->themeSecondaryColor() }};
             --turf-secondary-rgb: {{ $turf->secondaryRgb() }};
             --turf-secondary-contrast: {{ $turf->secondaryContrastColor() }};

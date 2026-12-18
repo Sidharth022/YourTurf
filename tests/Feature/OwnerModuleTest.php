@@ -292,4 +292,58 @@ class OwnerModuleTest extends TestCase
         $this->actingAs($this->proUser)->patch(route('owner.coupons.toggle', $greenfieldCoupon))->assertStatus(403);
         $this->actingAs($this->proUser)->get(route('owner.subscription.receipt', $greenfieldPayment))->assertStatus(403);
     }
+
+    public function test_wizard_and_owner_scheduling_views_render_ordered_30min_time_pickers(): void
+    {
+        $proOwner = $this->proUser->owner;
+        $turf = Turf::where('owner_id', $proOwner->id)->firstOrFail();
+
+        // Simulate MySQL alphabetical/length-sorted JSON keys and legacy loose "20" entry
+        $turf->update([
+            'open_247' => false,
+            'weekly_hours' => [
+                'friday' => ['open' => '06:00', 'close' => '23:00', 'is_closed' => false],
+                'monday' => ['open' => '06:00', 'close' => '24:00', 'is_closed' => false],
+                'wednesday' => ['open' => '07:00', 'close' => '20', 'is_closed' => false],
+            ],
+        ]);
+
+        $ordered = $turf->fresh()->orderedWeeklyHours();
+        $this->assertSame(
+            ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
+            array_keys($ordered)
+        );
+        $this->assertSame('20:00', $ordered['wednesday']['close']);
+
+        // Slot availability still resolves safely even if DB row has "20"
+        $wednesday = now()->next(\Carbon\CarbonInterface::WEDNESDAY);
+        $slots = app(\App\Services\Booking\SlotAvailabilityService::class)->getSlotsForDate($turf->fresh(), $wednesday);
+        $this->assertTrue($slots['is_open']);
+        $this->assertSame('07:00', $slots['slots'][0]['start_time']);
+
+        // Wizard Step 3 & Step 4 render time-picker <select> dropdowns with 24:00 support
+        $wizardRes = $this->actingAs($this->proUser)->get(route('owner.turfs.wizard.edit', $turf))->assertOk();
+        $wizardRes->assertSee('<select name="weekly_hours[monday][open]"', false)
+            ->assertSee('<select name="weekly_hours[wednesday][close]"', false)
+            ->assertSee('<option value="20:00" selected', false)
+            ->assertSee('<option value="24:00"', false)
+            ->assertSee('<select name="peak_start_hour"', false)
+            ->assertSee('<select name="peak_end_hour"', false)
+            ->assertDontSee('<input type="text" name="weekly_hours', false);
+
+        // Calendar order Check: Monday renders before Friday
+        $html = $wizardRes->getContent();
+        $this->assertLessThan(strpos($html, 'weekly_hours[friday][open]'), strpos($html, 'weekly_hours[monday][open]'));
+
+        // Pricing rules modal and slot blocks view also use time-picker dropdowns
+        $this->actingAs($this->proUser)->get(route('owner.turfs.show', $turf))
+            ->assertOk()
+            ->assertSee('<select name="start_time"', false)
+            ->assertSee('<select name="end_time"', false);
+
+        $this->actingAs($this->proUser)->get(route('owner.blocks.index'))
+            ->assertOk()
+            ->assertSee('<select name="start_time"', false)
+            ->assertSee('<select name="end_time"', false);
+    }
 }

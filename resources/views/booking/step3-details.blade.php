@@ -97,11 +97,13 @@
                                     <input type="number" name="player_count" id="detailPlayerCount" class="form-control" min="1" max="{{ $maxPlayers }}" value="{{ old('player_count', $booking->player_count) }}" required>
                                     <div id="playerCapWarning" class="text-danger mt-1 d-none">Cannot exceed {{ $maxPlayers }} players allowed for {{ $booking->sport_name }}.</div>
                                 </div>
+                                @if (feature_enabled('coupons'))
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold">Promo Coupon Code (Optional)</label>
                                     <input type="text" name="coupon_code" class="form-control" value="{{ old('coupon_code', $booking->coupon_code) }}" placeholder="e.g. TURF10">
                                 </div>
-                                <div class="col-md-6">
+                                @endif
+                                <div class="{{ feature_enabled('coupons') ? 'col-md-6' : 'col-12' }}">
                                     <label class="form-label fw-semibold">Match Notes / Special Request</label>
                                     <input type="text" name="notes" class="form-control" value="{{ old('notes', $booking->notes) }}" placeholder="Optional arrival or pitch note">
                                 </div>
@@ -136,6 +138,9 @@
                                         <div class="mb-2"><strong>Venue Rules:</strong> {{ $turf->booking_rules_text }}</div>
                                     @endif
                                     <div><strong>Cancellation:</strong> {{ $turf->cancellation_policy ?: "Free up to {$turf->cancellation_hours} hours prior to match start." }}</div>
+                                    @if ($turf->owner?->slug)
+                                        <a href="{{ route('venue.policy', ['owner' => $turf->owner->slug, 'policy' => 'refund-policy', 'venue' => $turf->slug]) }}" target="_blank" rel="noopener" class="d-inline-block mt-1">Read full Refund &amp; Return Policy</a>
+                                    @endif
                                 </div>
                             @endif
                         </div>

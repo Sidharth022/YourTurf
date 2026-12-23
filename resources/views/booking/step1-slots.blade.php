@@ -175,6 +175,7 @@
                                 <button type="submit" id="holdSlotsBtn" class="btn btn-primary w-100 py-2" disabled>
                                     Hold Slots &amp; Continue <i class="bi bi-arrow-right ms-1"></i>
                                 </button>
+                                @include('partials.booking-policy-consent', ['turf' => $turf, 'action' => 'holding slots'])
 
                                 @guest
                                     <div class="alert alert-light border small mt-3 mb-0">

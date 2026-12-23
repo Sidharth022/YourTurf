@@ -21,6 +21,13 @@ class Plan extends Model
         'analytics_leads_addon_price',
         'monthly_price',
         'yearly_price',
+        'is_free',
+        'verification_fee',
+        'commission_percent',
+        'convenience_fee_percent',
+        'min_convenience_fee',
+        'min_on_arrival_percent',
+        'auto_approve_turfs',
         'razorpay_monthly_plan_id',
         'razorpay_yearly_plan_id',
         'razorpay_synced_at',
@@ -50,6 +57,13 @@ class Plan extends Model
             'analytics_leads_addon_price' => 'decimal:2',
             'monthly_price' => 'decimal:2',
             'yearly_price' => 'decimal:2',
+            'is_free' => 'boolean',
+            'verification_fee' => 'decimal:2',
+            'commission_percent' => 'decimal:2',
+            'convenience_fee_percent' => 'decimal:2',
+            'min_convenience_fee' => 'decimal:2',
+            'min_on_arrival_percent' => 'integer',
+            'auto_approve_turfs' => 'boolean',
             'razorpay_synced_at' => 'datetime',
             'services_enabled' => 'boolean',
             'analytics_enabled' => 'boolean',
@@ -77,5 +91,32 @@ class Plan extends Model
     public function formatLimit(int $limit): string
     {
         return $limit < 0 ? 'Unlimited' : (string) $limit;
+    }
+
+    public function calculateConvenienceFee(float $chargeableBase): float
+    {
+        $pct = max(0.0, (float) ($this->convenience_fee_percent ?? 0));
+        if ($chargeableBase <= 0 || $pct <= 0) {
+            return 0.0;
+        }
+
+        $minFee = max(0.0, (float) ($this->min_convenience_fee ?? 0));
+
+        return max($minFee, round($chargeableBase * ($pct / 100), 2));
+    }
+
+    public function calculateCommission(float $bookingValue): float
+    {
+        $pct = max(0.0, (float) ($this->commission_percent ?? 0));
+        if ($bookingValue <= 0 || $pct <= 0) {
+            return 0.0;
+        }
+
+        return round($bookingValue * ($pct / 100), 2);
+    }
+
+    public function effectiveMinOnArrivalPercent(): int
+    {
+        return max(0, min(100, (int) ($this->min_on_arrival_percent ?? 0)));
     }
 }

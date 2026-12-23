@@ -7,6 +7,7 @@
     <meta name="yt-locations-states-url" content="{{ route('locations.states') }}">
     <meta name="yt-locations-cities-url" content="{{ route('locations.cities') }}">
     <title>@yield('title', 'Workspace') - {{ setting('site_name', 'YourTurf') }}</title>
+    @include('partials.favicon')
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -44,6 +45,35 @@
                 <i class="bi bi-box-arrow-up-right"></i> View website
             </a>
 
+            @if ($authUser->isAdmin() || $authUser->isOwner())
+                @php $unreadNotifications = $authUser->unreadNotifications()->count(); @endphp
+                <div class="dropdown" id="ytNotifications"
+                     data-feed-url="{{ route('notifications.feed') }}"
+                     data-read-all-url="{{ route('notifications.read-all') }}"
+                     data-user-key="{{ substr(hash('sha256', $authUser->id . '|' . config('app.key')), 0, 16) }}">
+                    <button type="button" class="ts-icon-btn ts-notif-btn" data-notif-bell data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Notifications">
+                        <i class="bi bi-bell"></i>
+                        <span class="ts-notif-badge {{ $unreadNotifications ? '' : 'd-none' }}" data-notif-count>{{ $unreadNotifications > 99 ? '99+' : $unreadNotifications }}</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end ts-notif-menu mt-1">
+                        <div class="ts-notif-head">
+                            <span>Notifications</span>
+                            <button type="button" class="btn btn-link btn-sm p-0" data-notif-mark-all {{ $unreadNotifications ? '' : 'disabled' }}>Mark all as read</button>
+                        </div>
+                        <div class="ts-notif-list" data-notif-list>
+                            <div class="ts-notif-empty"><span class="spinner-border spinner-border-sm text-secondary"></span></div>
+                        </div>
+                        <div class="ts-notif-foot">
+                            @if ($authUser->isAdmin())
+                                <a href="{{ route('admin.contact-messages.index') }}">View all website enquiries</a>
+                            @else
+                                <a href="{{ route('owner.enquiries.index') }}">View all venue enquiries</a>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             <span class="ts-topbar-divider d-none d-sm-inline-block"></span>
 
             <div class="dropdown">
@@ -80,7 +110,7 @@
                         <li><a class="dropdown-item" href="{{ route('customer.support.index') }}"><i class="bi bi-headset"></i>Support</a></li>
                     @elseif ($authUser->isOwner())
                         <li><a class="dropdown-item" href="{{ route('owner.profile.edit') }}"><i class="bi bi-building"></i>Business profile</a></li>
-                        <li><a class="dropdown-item" href="{{ route('owner.subscription.index') }}"><i class="bi bi-credit-card"></i>Subscription &amp; billing</a></li>
+                        <li><a class="dropdown-item" href="{{ route('owner.wallet.index') }}"><i class="bi bi-wallet2"></i>Payout wallet</a></li>
                         <li><a class="dropdown-item" href="{{ route('profile.edit') }}"><i class="bi bi-shield-lock"></i>Login &amp; security</a></li>
                     @else
                         <li><a class="dropdown-item" href="{{ route('profile.edit') }}"><i class="bi bi-person"></i>My profile</a></li>
@@ -145,11 +175,13 @@
         </div>
     </template>
 
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="{{ asset('assets/js/main.js') }}"></script>
     <script src="{{ asset('assets/js/location-picker.js') }}"></script>
+    <script src="{{ asset('assets/js/notifications.js') }}"></script>
     @stack('scripts')
 </body>
 </html>

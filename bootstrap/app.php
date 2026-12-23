@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Http\Middleware\EnsureOwnerPaid;
 use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\RoleMiddleware;
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => RoleMiddleware::class,
             'owner.paid' => EnsureOwnerPaid::class,
             'plan.feature' => EnsurePlanFeature::class,
+            'feature' => EnsureFeatureEnabled::class,
         ]);
 
         $middleware->validateCsrfTokens(except: [

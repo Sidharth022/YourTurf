@@ -1,100 +1,59 @@
 @extends('layouts.auth')
 
-@section('title', 'Owner Registration Payment')
-@section('hero_title', 'Activate Your Turf Owner Portal')
-@section('hero_subtitle', 'Complete your paid Turf Owner onboarding (Starter ₹499, Growth +Services ₹999, or Pro Scale ₹1,999) to unlock your workspace.')
+@php
+    $verifyAmount = (float) ($pendingPayment?->total_amount ?? $pendingPayment?->amount ?? setting('owner_signup_verification_fee', 49));
+    $commissionDisplay = rtrim(rtrim(number_format((float) setting('platform_commission_percent', 4), 2, '.', ''), '0'), '.');
+@endphp
 
-@section('auth_width', '520px')
+@section('title', 'Owner Account Verification')
+@section('hero_title', 'Verify your Turf Owner account.')
+@section('hero_subtitle', 'Complete the one-time ₹' . number_format($verifyAmount, 0) . ' anti-spam verification payment to activate your workspace — zero monthly fees.')
+
+@section('auth_width', '540px')
 
 @section('content')
     <div class="mb-3">
-        <span class="badge bg-warning text-dark mb-1">Step 2 of 2 &bull; Paid Owner Activation</span>
-        <h3 class="fw-bold mb-1">Complete Registration Payment</h3>
+        <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                Step 2 of 2: Account Verification
+            </span>
+            <span class="small text-muted">{{ $owner->business_name }}</span>
+        </div>
+        <h3 class="fw-semibold mb-1">Complete ₹{{ number_format($verifyAmount, 0) }} verification</h3>
         <p class="text-muted small mb-0">
-            Business: <strong>{{ $owner->business_name }}</strong> &bull; Invoice: <strong>{{ $pendingPayment?->invoice_number }}</strong>
+            One-time anti-spam check via Razorpay. Once verified, you pay ₹0/month and only {{ $commissionDisplay }}% commission on online bookings.
         </p>
     </div>
 
-    <!-- Optional Plan Switch Before Payment -->
-    <div class="mb-3">
-        <label class="form-label small fw-bold text-uppercase text-muted">Selected Owner Plan</label>
-        <div class="d-grid gap-2">
-            @foreach ($plans as $plan)
-                @php $isActivePlan = $pendingPayment && $pendingPayment->plan_id === $plan->id; @endphp
-                <a href="{{ route('owner.registration.checkout', ['plan_id' => $plan->id]) }}"
-                   class="text-decoration-none border rounded-3 p-2 d-flex justify-content-between align-items-center {{ $isActivePlan ? 'border-success bg-success bg-opacity-10' : 'bg-white' }}">
-                    <div>
-                        <div class="fw-bold text-dark small">
-                            {{ $plan->name }}
-                            @if ($isActivePlan)
-                                <span class="badge bg-success ms-1">Selected</span>
-                            @endif
-                        </div>
-                        <div class="text-muted" style="font-size: 0.74rem;">{{ $plan->tagline }}</div>
-                    </div>
-                    <div class="fw-bold text-success">₹{{ number_format((float) $plan->monthly_price, 0) }}</div>
-                </a>
-            @endforeach
-        </div>
-    </div>
-
-    @php
-        $isAutoRenewMode = (bool) ($pendingPayment?->subscription?->auto_renew ?? false);
-        $currentPlanId = $pendingPayment?->plan_id;
-        $currentCycle = $pendingPayment?->subscription?->billing_cycle ?? 'monthly';
-    @endphp
-
-    <div class="border rounded-3 p-2 px-3 mb-3 bg-white d-flex justify-content-between align-items-center gap-2 small">
-        <div>
-            <div class="fw-semibold text-dark">
-                <i class="bi bi-arrow-repeat text-success me-1"></i>
-                Billing Mode: {{ $isAutoRenewMode ? 'Razorpay Auto-Renewal (Recommended)' : 'One-Time Manual Payment' }}
-            </div>
-            <div class="text-muted" style="font-size: 0.74rem;">
-                {{ $isAutoRenewMode ? 'Automatically renews each cycle via Razorpay with email invoices.' : 'Pay once for this period; renew manually later.' }}
-            </div>
-        </div>
-        <a href="{{ route('owner.registration.checkout', ['plan_id' => $currentPlanId, 'billing_cycle' => $currentCycle, 'auto_renew' => $isAutoRenewMode ? 0 : 1]) }}"
-           class="btn btn-sm {{ $isAutoRenewMode ? 'btn-outline-secondary' : 'btn-outline-success' }} text-nowrap">
-            {{ $isAutoRenewMode ? 'Switch to One-Time' : 'Enable Auto-Renew' }}
-        </a>
+    <div class="alert alert-light border small py-2 mb-3">
+        <i class="bi bi-shield-check text-success me-1"></i>
+        <strong>Account:</strong> {{ auth()->user()?->email }} &bull;
+        <strong>Turf Workspace:</strong> {{ $owner->business_name }}
     </div>
 
     @if ($pendingPayment)
         <div class="bg-light border rounded-3 p-3 mb-3 small">
             <div class="d-flex justify-content-between mb-1">
-                <span class="text-muted">Base Registration Fee</span>
-                <span>₹{{ number_format((float) data_get($pendingPayment->meta, 'base_registration_price', 499), 2) }}</span>
+                <span class="text-muted">One-Time Owner Account Verification Fee</span>
+                <span>₹{{ number_format((float) $pendingPayment->amount, 2) }}</span>
             </div>
-            @if ((float) data_get($pendingPayment->meta, 'services_addon_price', 0) > 0)
-                <div class="d-flex justify-content-between mb-1">
-                    <span class="text-muted">Services Module Add-on</span>
-                    <span>+ ₹{{ number_format((float) data_get($pendingPayment->meta, 'services_addon_price', 0), 2) }}</span>
-                </div>
-            @endif
-            @if ((float) data_get($pendingPayment->meta, 'analytics_leads_addon_price', 0) > 0)
-                <div class="d-flex justify-content-between mb-1">
-                    <span class="text-muted">Analytics &amp; Leads CRM Add-on</span>
-                    <span>+ ₹{{ number_format((float) data_get($pendingPayment->meta, 'analytics_leads_addon_price', 0), 2) }}</span>
-                </div>
-            @endif
             @if ((float) $pendingPayment->gst_amount > 0)
                 <div class="d-flex justify-content-between mb-1">
                     <span class="text-muted">GST</span>
                     <span>₹{{ number_format((float) $pendingPayment->gst_amount, 2) }}</span>
                 </div>
             @endif
+            <div class="d-flex justify-content-between mb-1 text-muted">
+                <span>Monthly Subscription Plan</span>
+                <span class="text-success fw-semibold">₹0 / month</span>
+            </div>
             <hr class="my-2">
             <div class="d-flex justify-content-between fs-6 fw-bold text-success">
                 <span>Total Payable</span>
                 <span>₹{{ number_format((float) $pendingPayment->total_amount, 2) }}</span>
             </div>
             <div class="text-muted mt-1 d-flex justify-content-between align-items-center flex-wrap gap-1" style="font-size: 0.72rem;">
-                @if (! empty($pendingPayment->razorpay_subscription_id))
-                    <span>Subscription Ref: <code>{{ $pendingPayment->razorpay_subscription_id }}</code></span>
-                @else
-                    <span>Order Ref: <code>{{ $pendingPayment->razorpay_order_id }}</code></span>
-                @endif
+                <span>Order Ref: <code>{{ $pendingPayment->razorpay_order_id }}</code></span>
                 <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
                     <i class="bi bi-shield-lock-fill me-1"></i>{{ $gateway->display_name }} ({{ strtoupper($gateway->mode) }})
                 </span>
@@ -129,6 +88,10 @@
                 <i class="bi bi-lock-fill me-1"></i> Pay ₹{{ number_format((float) $pendingPayment->total_amount, 0) }} &amp; Activate Owner Portal
             </button>
         </form>
+    @else
+        <div class="alert alert-warning small">
+            Unable to prepare your Razorpay verification order right now. Please refresh or contact platform support.
+        </div>
     @endif
 
     <div class="text-center mt-3">
@@ -153,7 +116,6 @@
                 if (!form || !btn) return;
 
                 const originalBtnHtml = btn.innerHTML;
-                const subscriptionId = @json($pendingPayment->razorpay_subscription_id);
 
                 form.addEventListener('submit', function (e) {
                     if (paymentIdInput.value && signatureInput.value) {
@@ -170,7 +132,10 @@
                     const options = {
                         key: @json($gateway->key_id),
                         name: @json(setting('site_name', 'YourTurf')),
-                        description: @json(($pendingPayment->plan?->name ?? 'Owner Plan') . ' Activation (' . $pendingPayment->invoice_number . ')'),
+                        description: @json('Owner Account Verification (' . $pendingPayment->invoice_number . ')'),
+                        amount: {{ (int) round((float) $pendingPayment->total_amount * 100) }},
+                        currency: 'INR',
+                        order_id: @json($pendingPayment->razorpay_order_id),
                         prefill: {
                             name: @json(auth()->user()?->name ?? $owner->business_name),
                             email: @json(auth()->user()?->email ?? $owner->email),
@@ -205,14 +170,6 @@
                             },
                         },
                     };
-
-                    if (subscriptionId) {
-                        options.subscription_id = subscriptionId;
-                    } else {
-                        options.amount = {{ (int) round((float) $pendingPayment->total_amount * 100) }};
-                        options.currency = 'INR';
-                        options.order_id = @json($pendingPayment->razorpay_order_id);
-                    }
 
                     const rzp = new window.Razorpay(options);
                     rzp.on('payment.failed', function (resp) {

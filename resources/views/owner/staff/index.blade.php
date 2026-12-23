@@ -9,17 +9,13 @@
             <h1 class="h3 mb-0">
                 Staff Management
                 <span class="badge bg-success bg-opacity-10 text-success fs-6 ms-1">
-                    {{ $staffCount }} / {{ $plan ? $plan->formatLimit($plan->max_staff) : '0' }} Used
+                    {{ $staffCount }} Staff Members
                 </span>
             </h1>
         </div>
-        @if ($staffQuotaReached)
-            <a href="{{ route('owner.subscription.index') }}" class="btn btn-warning btn-sm"><i class="bi bi-arrow-up-circle me-1"></i>Quota Full — Upgrade Plan</a>
-        @else
-            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addStaffModal">
-                <i class="bi bi-person-plus me-1"></i>Add Staff Member
-            </button>
-        @endif
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addStaffModal">
+            <i class="bi bi-person-plus me-1"></i>Add Staff Member
+        </button>
     </div>
 
     <!-- Staff Table -->

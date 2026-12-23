@@ -46,8 +46,8 @@
                 <div class="fw-semibold text-dark" id="homeDemoSummary">2 slots (60 mins)</div>
             </div>
             <div>
-                <div class="text-muted">10% On-Arrival Deposit</div>
-                <div class="fw-bold text-primary" id="homeDemoDeposit">₹120 online token</div>
+                <div class="text-muted">20% Online Deposit</div>
+                <div class="fw-bold text-primary" id="homeDemoDeposit">₹240 online token</div>
             </div>
             <div class="text-end">
                 <div class="text-muted">Sample Subtotal</div>

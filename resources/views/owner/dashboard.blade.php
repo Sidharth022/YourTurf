@@ -9,10 +9,7 @@
             <h1 class="h3 mb-0">{{ $owner->business_name }}</h1>
             <p class="small text-muted mb-0">
                 Tenant Slug: <code>{{ $owner->slug }}</code> &bull;
-                Plan: <strong class="text-success">{{ $plan?->name ?? 'No Active Subscription' }}</strong>
-                @if ($subscription?->ends_at)
-                    &bull; Valid until {{ $subscription->ends_at->format('d M Y') }}
-                @endif
+                Partner Plan: <strong class="text-success">Free Forever ({{ rtrim(rtrim(number_format((float) $commissionRate, 2, '.', ''), '0'), '.') }}% online commission)</strong>
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
@@ -22,11 +19,21 @@
             <a href="{{ route('owner.turfs.wizard.create') }}" class="btn btn-primary btn-sm">
                 <i class="bi bi-magic me-1"></i>Add Turf (Wizard)
             </a>
-            <a href="{{ route('owner.subscription.index') }}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-arrow-up-circle me-1"></i>Upgrade / Billing
+            <a href="{{ route('owner.wallet.index') }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-wallet2 me-1"></i>Wallet ({{ format_currency($stats['wallet_available'] ?? 0) }})
             </a>
         </div>
     </div>
+
+    @if (! $owner->phone_verified_at)
+        <div class="alert alert-light border border-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 small">
+            <div>
+                <i class="bi bi-shield-exclamation text-warning me-2"></i>
+                <strong>Verify your mobile number</strong> to unlock instant Auto-Publish when submitting new turfs without waiting for Admin approval.
+            </div>
+            <a href="{{ route('owner.profile.edit') }}" class="btn btn-sm btn-outline-dark">Verify Mobile OTP &rarr;</a>
+        </div>
+    @endif
 
     <!-- KPI Cards -->
     <div class="row g-3 mb-4">
@@ -35,7 +42,7 @@
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="kpi-label">Registered Turfs</div>
-                        <div class="kpi-value">{{ $quotas['turfs']['used'] }}</div>
+                        <div class="kpi-value">{{ $stats['turfs_count'] }}</div>
                         <small class="text-muted">{{ $stats['approved_turfs'] }} approved &bull; {{ $stats['pending_turfs'] }} pending</small>
                     </div>
                     <span class="kpi-icon"><i class="bi bi-grid-1x2"></i></span>
@@ -48,7 +55,7 @@
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="kpi-label">Grounds &amp; Courts</div>
-                        <div class="kpi-value">{{ $quotas['grounds']['used'] }}</div>
+                        <div class="kpi-value">{{ $stats['grounds_count'] }}</div>
                         <small class="text-success">{{ $stats['active_grounds'] }} active courts</small>
                     </div>
                     <span class="kpi-icon"><i class="bi bi-aspect-ratio"></i></span>
@@ -58,14 +65,25 @@
 
         <div class="col-xl-3 col-md-4 col-6">
             <div class="card kpi-card h-100">
+                @if (feature_enabled('staff'))
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="kpi-label">Staff Accounts</div>
-                        <div class="kpi-value">{{ $quotas['staff']['used'] }}</div>
+                        <div class="kpi-value">{{ $stats['staff_count'] }}</div>
                         <small class="text-muted">{{ $stats['active_staff'] }} active shifts</small>
                     </div>
                     <span class="kpi-icon"><i class="bi bi-person-badge"></i></span>
                 </div>
+                @else
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="kpi-label">New Enquiries</div>
+                        <div class="kpi-value">{{ $stats['new_enquiries'] }}</div>
+                        <a href="{{ route('owner.enquiries.index') }}" class="small fw-semibold">View enquiries &rarr;</a>
+                    </div>
+                    <span class="kpi-icon"><i class="bi bi-envelope-paper"></i></span>
+                </div>
+                @endif
             </div>
         </div>
 
@@ -83,47 +101,48 @@
         </div>
     </div>
 
-    <!-- Plan Quota Usage & Module Access -->
+    <!-- Workspace Tools & Payout Snapshot -->
     <div class="row g-4 mb-4">
         <div class="col-lg-8">
             <div class="card h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-speedometer text-success me-2"></i>SaaS Plan Resource Quotas</span>
-                    <a href="{{ route('owner.subscription.index') }}" class="small fw-semibold">Manage Plan &rarr;</a>
+                    <span><i class="bi bi-speedometer text-success me-2"></i>Workspace Operations &amp; Payouts</span>
+                    <a href="{{ route('owner.wallet.index') }}" class="small fw-semibold">Open Payout Wallet &rarr;</a>
                 </div>
                 <div class="card-body">
                     <div class="row g-3">
-                        @foreach ($quotas as $key => $q)
-                            <div class="col-md-6">
-                                <div class="quota-bar p-3 bg-light rounded-3 border">
-                                    <div class="quota-label">
-                                        <span class="fw-semibold">{{ $q['label'] }}</span>
-                                        <strong>{{ $q['used'] }} / {{ $q['limit_label'] }}</strong>
-                                    </div>
-                                    <div class="progress">
-                                        <div class="progress-bar {{ $q['percent'] >= 90 ? 'bg-danger' : 'bg-success' }}" style="width: {{ $q['percent'] }}%;"></div>
-                                    </div>
-                                </div>
+                        <div class="col-md-6">
+                            <div class="p-3 bg-light rounded-3 border h-100">
+                                <div class="small text-muted">Available for Withdrawal</div>
+                                <div class="h4 fw-bold text-success mb-1">{{ format_currency($stats['wallet_available'] ?? 0) }}</div>
+                                <div class="small text-muted">Matured T+2 online earnings ready to transfer</div>
                             </div>
-                        @endforeach
+                        </div>
+                        <div class="col-md-6">
+                            <div class="p-3 bg-light rounded-3 border h-100">
+                                <div class="small text-muted">Pending Settlement</div>
+                                <div class="h4 fw-bold mb-1">{{ format_currency($stats['wallet_pending'] ?? 0) }}</div>
+                                <div class="small text-muted">{{ rtrim(rtrim(number_format((float) $commissionRate, 2, '.', ''), '0'), '.') }}% single platform commission on online bookings</div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="mt-4 pt-3 border-top d-flex flex-wrap gap-2">
                         <a href="{{ route('owner.turfs.index') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-grid-1x2 me-1"></i>My Turfs</a>
+                        @if (feature_enabled('staff'))
                         <a href="{{ route('owner.staff.index') }}" class="btn btn-outline-dark btn-sm"><i class="bi bi-person-plus me-1"></i>Staff &amp; Attendance</a>
-                        <a href="{{ route('owner.communications.index') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-envelope-check me-1"></i>SMTP &amp; Alerts</a>
-                        @if (plan_allows('services_enabled', $owner))
-                            <a href="{{ route('owner.services.index') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-layers me-1"></i>Services</a>
                         @endif
-                        @if (plan_allows('custom_forms_enabled', $owner))
-                            <a href="{{ route('owner.forms.index') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-ui-checks-grid me-1"></i>Form Builder</a>
+                        <a href="{{ route('owner.communications.index') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-envelope-check me-1"></i>Email SMTP Alerts</a>
+                        <a href="{{ route('owner.services.index') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-layers me-1"></i>Services</a>
+                        @if (feature_enabled('coupons'))
+                        <a href="{{ route('owner.coupons.index') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-tag me-1"></i>Promo Coupons</a>
                         @endif
-                        @if (plan_allows('leads_enabled', $owner))
-                            <a href="{{ route('owner.leads.index') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-funnel me-1"></i>Leads CRM</a>
+                        @if (feature_enabled('leads'))
+                        <a href="{{ route('owner.leads.index') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-funnel me-1"></i>Leads CRM</a>
+                        @else
+                        <a href="{{ route('owner.enquiries.index') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-envelope-paper me-1"></i>Venue Enquiries</a>
                         @endif
-                        @if (plan_allows('analytics_enabled', $owner))
-                            <a href="{{ route('owner.analytics.index') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-graph-up-arrow me-1"></i>Analytics</a>
-                        @endif
+                        <a href="{{ route('owner.analytics.index') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-graph-up-arrow me-1"></i>Analytics</a>
                     </div>
                 </div>
             </div>
@@ -131,43 +150,31 @@
 
         <div class="col-lg-4">
             <div class="card h-100">
-                <div class="card-header"><i class="bi bi-shield-check text-success me-2"></i>Unlocked Plan Modules</div>
+                <div class="card-header"><i class="bi bi-shield-check text-success me-2"></i>Included Platform Capabilities</div>
                 <div class="card-body small d-grid gap-2">
                     @php
                         $modules = [
-                            ['label' => 'Turf Setup Wizard & 24h Slots', 'enabled' => true, 'tier' => 'Base ₹499'],
-                            ['label' => 'Staff & Attendance Log', 'enabled' => true, 'tier' => 'Base ₹499'],
-                            ['label' => 'Services Module', 'enabled' => plan_allows('services_enabled', $owner), 'tier' => 'Growth ₹999'],
-                            ['label' => 'Dynamic Booking Form Builder', 'enabled' => plan_allows('custom_forms_enabled', $owner), 'tier' => 'Growth ₹999'],
-                            ['label' => 'Promo Coupons', 'enabled' => plan_allows('coupons_enabled', $owner), 'tier' => 'Growth ₹999'],
-                            ['label' => '5-Stage Leads CRM Pipeline', 'enabled' => plan_allows('leads_enabled', $owner), 'tier' => 'Pro ₹1,999'],
-                            ['label' => 'Analytics & CSV Reports', 'enabled' => plan_allows('analytics_enabled', $owner), 'tier' => 'Pro ₹1,999'],
-                            ['label' => 'WhatsApp Cloud API', 'enabled' => plan_allows('whatsapp_enabled', $owner), 'tier' => 'Pro ₹1,999'],
+                            'Turf Setup Wizard & 24h Slots',
+                            feature_enabled('staff') ? 'Unlimited Turfs, Grounds & Staff' : 'Unlimited Turfs & Grounds',
+                            feature_enabled('coupons') ? 'Services & Promo Coupons' : 'Services & Paid Add-ons',
+                            feature_enabled('leads') ? 'Venue Enquiries & 5-Stage Lead CRM' : 'Venue Enquiries Inbox',
+                            'Analytics & CSV Reports',
+                            'Email Booking Alerts (SMTP)',
+                            'Payout Wallet & Bank Withdrawals',
                         ];
                     @endphp
-                    @foreach ($modules as $mod)
+                    @foreach ($modules as $label)
                         <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
-                            <span>
-                                <i class="bi {{ $mod['enabled'] ? 'bi-check-circle-fill text-success' : 'bi-lock-fill text-muted' }} me-2"></i>
-                                {{ $mod['label'] }}
-                            </span>
-                            <span class="badge {{ $mod['enabled'] ? 'bg-success bg-opacity-10 text-success' : 'bg-light text-muted border' }}">
-                                {{ $mod['enabled'] ? 'Active' : $mod['tier'] }}
-                            </span>
+                            <span><i class="bi bi-check-circle-fill text-success me-2"></i>{{ $label }}</span>
+                            <span class="badge bg-success bg-opacity-10 text-success">Included</span>
                         </div>
                     @endforeach
-
-                    @if (! plan_allows('leads_enabled', $owner))
-                        <a href="{{ route('owner.subscription.index') }}" class="btn btn-success btn-sm mt-2">
-                            <i class="bi bi-rocket-takeoff me-1"></i>Unlock All Modules (Pro Scale ₹1,999)
-                        </a>
-                    @endif
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Recent Turfs & Recent Leads/Form Submissions -->
+    <!-- Recent Turfs & Recent Enquiries -->
     <div class="row g-4">
         <div class="col-lg-7">
             <div class="card h-100">
@@ -222,33 +229,37 @@
         <div class="col-lg-5">
             <div class="card h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-funnel text-success me-2"></i>Pipeline &amp; Form Activity</span>
-                    <span class="badge bg-info text-dark">Booking Module Next</span>
+                    @if (feature_enabled('leads'))
+                    <span><i class="bi bi-funnel text-success me-2"></i>Leads &amp; Venue Enquiries</span>
+                    @else
+                    <span><i class="bi bi-envelope-paper text-success me-2"></i>Venue Enquiries</span>
+                    @endif
+                    <a href="{{ route('owner.enquiries.index') }}" class="small fw-semibold">All Enquiries &rarr;</a>
                 </div>
                 <div class="card-body small">
-                    @if (plan_allows('leads_enabled', $owner))
-                        <div class="d-flex justify-content-between align-items-center p-2 bg-light rounded mb-3">
-                            <span>Open Lead Value ({{ $stats['open_leads'] }} leads)</span>
-                            <strong class="text-success">{{ format_currency($stats['pipeline_value']) }}</strong>
-                        </div>
+                    @if (feature_enabled('leads'))
+                    <div class="d-flex justify-content-between align-items-center p-2 bg-light rounded mb-3">
+                        <span>Open Lead Pipeline ({{ $stats['open_leads'] }} leads)</span>
+                        <strong class="text-success">{{ format_currency($stats['pipeline_value']) }}</strong>
+                    </div>
                     @endif
 
-                    <h6 class="fw-bold small text-uppercase text-muted mb-2">Recent Form Enquiries</h6>
-                    @forelse ($recentSubmissions as $sub)
+                    <h6 class="fw-bold small text-uppercase text-muted mb-2">Recent Venue Contact Enquiries</h6>
+                    @forelse ($recentInquiries as $inq)
                         <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
                             <div>
-                                <div class="fw-semibold">{{ $sub->submitter_name }}</div>
-                                <span class="text-muted">{{ $sub->customForm?->name ?? 'Form' }}</span>
+                                <div class="fw-semibold">{{ $inq->name }}</div>
+                                <span class="text-muted">{{ $inq->turf?->name ?? 'Venue' }}</span>
                             </div>
-                            <span class="badge badge-{{ $sub->status === 'new' ? 'new' : 'completed' }}">{{ ucfirst($sub->status) }}</span>
+                            <span class="badge badge-{{ $inq->status === 'new' ? 'new' : 'completed' }}">{{ ucfirst($inq->status) }}</span>
                         </div>
                     @empty
-                        <p class="text-muted mb-3">No form submissions recorded yet.</p>
+                        <p class="text-muted mb-3">No contact enquiries recorded yet.</p>
                     @endforelse
 
-                    <div class="alert alert-light border mt-3 mb-0 small">
-                        <i class="bi bi-calendar2-check text-success me-1"></i>
-                        <strong>Booking Module Pending:</strong> Slot Bookings, Calendar &amp; Offline Booking Payment Ledger will attach here next.
+                    <div class="alert alert-light border mt-3 mb-0 small d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-calendar2-check text-success me-1"></i>Today's Bookings: <strong>{{ $stats['today_bookings'] }}</strong></span>
+                        <a href="{{ route('owner.bookings.calendar') }}" class="fw-semibold">Calendar &rarr;</a>
                     </div>
                 </div>
             </div>

@@ -32,11 +32,13 @@ class SettingSeeder extends Seeder
             ['key' => 'gst_number', 'value' => '', 'group' => 'tax', 'type' => 'string'],
             ['key' => 'gst_percentage', 'value' => '18', 'group' => 'tax', 'type' => 'number'],
 
-            // Pricing & Paid Owner Registration Rules
+            // Single-Commission & Booking Fee Model (₹49 One-Time Owner Verification)
             ['key' => 'customer_registration_fee', 'value' => '0', 'group' => 'pricing', 'type' => 'number'],
-            ['key' => 'owner_registration_fee', 'value' => '499', 'group' => 'pricing', 'type' => 'number'],
-            ['key' => 'services_module_price', 'value' => '500', 'group' => 'pricing', 'type' => 'number'],
-            ['key' => 'analytics_leads_module_price', 'value' => '1000', 'group' => 'pricing', 'type' => 'number'],
+            ['key' => 'owner_signup_verification_fee', 'value' => '49', 'group' => 'pricing', 'type' => 'number'],
+            ['key' => 'platform_commission_percent', 'value' => '4', 'group' => 'pricing', 'type' => 'number'],
+            ['key' => 'convenience_fee_percent', 'value' => '2.5', 'group' => 'pricing', 'type' => 'number'],
+            ['key' => 'min_convenience_fee', 'value' => '25', 'group' => 'pricing', 'type' => 'number'],
+            ['key' => 'min_on_arrival_percent', 'value' => '0', 'group' => 'pricing', 'type' => 'number'],
         ];
 
         foreach ($settings as $item) {

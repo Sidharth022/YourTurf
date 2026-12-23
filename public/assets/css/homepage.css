@@ -75,46 +75,694 @@
     max-width: 68ch;
 }
 
-/* Hero Area */
-.yt-landing-hero {
-    padding: 4.5rem 0 5rem;
-    background: linear-gradient(180deg, #F8FAF9 0%, #FFFFFF 100%);
-    border-bottom: 1px solid #E5ECE8;
-}
-
-.yt-search-bar {
-    background: #FFFFFF;
-    border: 1px solid #D5E0D9;
-    border-radius: 14px;
-    padding: 0.5rem;
-    box-shadow: 0 10px 28px -20px rgba(13, 25, 18, 0.25);
-}
-
-.yt-hero-visual {
+/* ==========================================================================
+   Hero — Floodlit Stadium Banner
+   ========================================================================== */
+.yt-arena {
+    --arena-ink: #04120B;
+    --arena-lime: #C6F36B;
+    --arena-lime-strong: #B4E651;
+    --arena-text-soft: rgba(255, 255, 255, 0.8);
+    --arena-text-mute: rgba(255, 255, 255, 0.62);
     position: relative;
-}
-
-.yt-hero-photo {
-    border-radius: 18px;
+    isolation: isolate;
     overflow: hidden;
-    border: 1px solid #E2E9E4;
-    aspect-ratio: 16 / 11;
-    background: #EEF3F0;
-    box-shadow: 0 24px 48px -32px rgba(13, 25, 18, 0.3);
+    color: #FFFFFF;
+    background: var(--arena-ink);
+    padding: clamp(3.5rem, 7vw, 6rem) 0 0;
 }
 
-.yt-hero-photo img {
+.yt-arena__media {
+    position: absolute;
+    inset: 0;
+    z-index: -3;
+}
+
+.yt-arena__media img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: 68% 62%;
+    transform: scale(1.04);
+    animation: yt-arena-zoom 18s ease-out both;
 }
 
-.yt-hero-caption-strip {
-    margin-top: 1rem;
-    background: #FFFFFF;
-    border: 1px solid #E2E9E4;
+/* Legibility: deep pitch-black on the text side, opening up toward the floodlit field. */
+.yt-arena__shade {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background:
+        linear-gradient(0deg, rgba(4, 18, 11, 0.96) 0%, rgba(4, 18, 11, 0.55) 26%, rgba(4, 18, 11, 0) 52%),
+        linear-gradient(90deg, rgba(4, 18, 11, 0.97) 0%, rgba(4, 18, 11, 0.9) 34%, rgba(4, 18, 11, 0.55) 62%, rgba(4, 18, 11, 0.28) 100%);
+}
+
+.yt-arena__lines {
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: 74%;
+    width: min(70vw, 860px);
+    transform: translate(-50%, -54%);
+    color: rgba(255, 255, 255, 0.07);
+    pointer-events: none;
+}
+
+.yt-arena__flare {
+    position: absolute;
+    z-index: -1;
+    top: -18%;
+    right: -6%;
+    width: 46rem;
+    height: 46rem;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(198, 243, 107, 0.2) 0%, rgba(198, 243, 107, 0.05) 38%, transparent 68%);
+    pointer-events: none;
+}
+
+/* Badge + live dot */
+.yt-arena__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.95rem 0.45rem 0.75rem;
+    margin-bottom: 1.5rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.07);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-family: var(--yt-font-body);
+    font-size: 0.76rem;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #FFFFFF;
+}
+
+.yt-arena__live {
+    position: relative;
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--arena-lime);
+    flex-shrink: 0;
+}
+
+.yt-arena__live::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 2px solid var(--arena-lime);
+    opacity: 0;
+    animation: yt-arena-pulse 1.8s ease-out infinite;
+}
+
+/* Headline */
+.yt-arena__title {
+    font-family: var(--yt-font-display);
+    font-size: clamp(2.7rem, 6vw, 4.75rem);
+    font-weight: 800;
+    line-height: 1.04;
+    letter-spacing: -0.022em;
+    word-spacing: 0.02em;
+    color: #FFFFFF;
+    margin-bottom: 1.5rem;
+    text-wrap: balance;
+    text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
+}
+
+.yt-arena__title-hl {
+    position: relative;
+    display: inline-block;
+    color: var(--arena-lime);
+    font-style: italic;
+    padding-right: 0.08em;
+    white-space: nowrap;
+}
+
+/* Painted pitch-line swoosh under the highlight */
+.yt-arena__title-hl::after {
+    content: "";
+    position: absolute;
+    left: 0.04em;
+    right: 0.1em;
+    bottom: -0.06em;
+    height: 0.12em;
+    border-radius: 0.1em;
+    background: linear-gradient(90deg, var(--arena-lime) 0%, rgba(198, 243, 107, 0.15) 100%);
+    transform: skewX(-18deg);
+    transform-origin: left;
+    animation: yt-arena-swoosh 0.9s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.yt-arena__lead {
+    font-family: var(--yt-font-body);
+    font-size: clamp(1rem, 1.3vw, 1.1rem);
+    line-height: 1.75;
+    color: var(--arena-text-soft);
+    max-width: 54ch;
+    margin-bottom: 2rem;
+}
+
+/* Buttons */
+.yt-btn-lime,
+.yt-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.85rem 1.5rem;
+    border-radius: 12px;
+    font-family: var(--yt-font-body);
+    font-weight: 600;
+    font-size: 0.98rem;
+    letter-spacing: 0;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.yt-btn-lime {
+    background: var(--arena-lime);
+    border: 1px solid var(--arena-lime);
+    color: #0A1F13;
+    box-shadow: 0 12px 32px -12px rgba(198, 243, 107, 0.65);
+}
+
+.yt-btn-lime:hover,
+.yt-btn-lime:focus-visible {
+    background: var(--arena-lime-strong);
+    border-color: var(--arena-lime-strong);
+    color: #0A1F13;
+    transform: translateY(-2px);
+    box-shadow: 0 18px 38px -14px rgba(198, 243, 107, 0.75);
+}
+
+.yt-btn-lime:hover .bi-arrow-right {
+    transform: translateX(3px);
+}
+
+.yt-btn-lime .bi-arrow-right {
+    transition: transform 0.18s ease;
+}
+
+.yt-btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    color: #FFFFFF;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.yt-btn-ghost:hover,
+.yt-btn-ghost:focus-visible {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.55);
+    color: #FFFFFF;
+    transform: translateY(-2px);
+}
+
+.yt-btn-lime:focus-visible,
+.yt-btn-ghost:focus-visible,
+.yt-arena__link:focus-visible {
+    outline: 3px solid rgba(198, 243, 107, 0.55);
+    outline-offset: 3px;
+}
+
+.yt-arena__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-family: var(--yt-font-body);
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: #FFFFFF;
+    text-decoration: none;
+    opacity: 0.85;
+}
+
+.yt-arena__link:hover {
+    color: var(--arena-lime);
+    opacity: 1;
+}
+
+/* Scoreboard stats */
+.yt-arena__stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem 2.5rem;
+    margin: 0;
+}
+
+.yt-arena__stats > div {
+    padding-left: 0.9rem;
+    border-left: 3px solid var(--arena-lime);
+}
+
+.yt-arena__stats dt {
+    font-family: var(--yt-font-display);
+    font-size: clamp(1.5rem, 2.4vw, 1.9rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+    font-variant-numeric: tabular-nums;
+}
+
+.yt-arena__stats dd {
+    margin: 0.2rem 0 0;
+    font-family: var(--yt-font-body);
+    font-size: 0.74rem;
+    font-weight: 500;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--arena-text-mute);
+}
+
+/* Scoreboard card (product preview) */
+.yt-scoreboard {
+    position: relative;
+    margin-left: auto;
+    max-width: 420px;
+    padding: 1.35rem;
+    border-radius: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: linear-gradient(160deg, rgba(14, 38, 26, 0.82) 0%, rgba(6, 20, 13, 0.88) 100%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transform: rotate(-1.5deg);
+    animation: yt-arena-rise 0.8s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.yt-scoreboard__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.9rem;
+    margin-bottom: 0.4rem;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.16);
+    font-family: var(--yt-font-body);
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.yt-scoreboard__head > span:first-child {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.yt-scoreboard__venue {
+    color: var(--arena-text-mute);
+    letter-spacing: 0.04em;
+}
+
+.yt-scoreboard__rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.yt-scoreboard__rows li {
+    display: grid;
+    grid-template-columns: 4.25rem 1fr auto;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.yt-scoreboard__rows li:last-child {
+    border-bottom: 0;
+}
+
+.yt-scoreboard__time {
+    font-family: var(--yt-font-display);
+    font-size: 1.2rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: #FFFFFF;
+}
+
+.yt-scoreboard__time small {
+    margin-left: 0.15rem;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--arena-text-mute);
+}
+
+.yt-scoreboard__what {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-family: var(--yt-font-body);
+}
+
+.yt-scoreboard__what strong {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #FFFFFF;
+}
+
+.yt-scoreboard__what small {
+    font-size: 0.76rem;
+    color: var(--arena-text-mute);
+}
+
+.yt-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    font-family: var(--yt-font-body);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.yt-chip--booked {
+    background: var(--arena-lime);
+    color: #0A1F13;
+}
+
+.yt-chip--open {
+    background: transparent;
+    color: #FFFFFF;
+    border: 1px dashed rgba(255, 255, 255, 0.45);
+}
+
+.yt-scoreboard__wallet {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    margin-top: 0.9rem;
+    padding: 0.85rem 1rem;
     border-radius: 14px;
-    padding: 1rem 1.25rem;
+    background: #FFFFFF;
+    color: #0D1912;
+    box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.55);
+    transform: rotate(1.5deg) translateX(-2.25rem);
+    font-family: var(--yt-font-body);
+}
+
+.yt-scoreboard__wallet-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: #ECF6F1;
+    color: #0F7B56;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+}
+
+.yt-scoreboard__wallet small {
+    display: block;
+    font-size: 0.72rem;
+    color: #64786C;
+}
+
+.yt-scoreboard__wallet strong {
+    display: block;
+    font-family: var(--yt-font-display);
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #0F7B56;
+    font-variant-numeric: tabular-nums;
+}
+
+.yt-scoreboard__wallet-note {
+    margin-left: auto;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #3E5246;
+    white-space: nowrap;
+}
+
+/* Player search */
+.yt-arena__search {
+    position: relative;
+    margin-top: clamp(2.75rem, 5vw, 4rem);
+    padding: 1rem;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.yt-arena__search-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.75rem 0.25rem;
+    font-family: var(--yt-font-body);
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--arena-text-soft);
+}
+
+.yt-arena__search-label .bi {
+    color: var(--arena-lime);
+}
+
+.yt-arena__search-fields {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr auto;
+    gap: 0.5rem;
+    padding: 0.4rem;
+    border-radius: 14px;
+    background: #FFFFFF;
+}
+
+.yt-arena__field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.yt-arena__field + .yt-arena__field::before {
+    content: "";
+    position: absolute;
+    left: -0.25rem;
+    top: 22%;
+    bottom: 22%;
+    width: 1px;
+    background: #E2E9E4;
+}
+
+.yt-arena__field > .bi {
+    position: absolute;
+    left: 0.9rem;
+    color: #0F7B56;
+    font-size: 1rem;
+    pointer-events: none;
+}
+
+.yt-arena__field .form-control,
+.yt-arena__field .form-select {
+    height: 50px;
+    padding-left: 2.5rem;
+    border: 0;
+    border-radius: 10px;
+    background-color: transparent;
+    font-family: var(--yt-font-body);
+    font-size: 0.95rem;
+    color: #0D1912;
+    box-shadow: none;
+}
+
+.yt-arena__field .form-control::placeholder {
+    color: #7A8B81;
+}
+
+.yt-arena__field .form-control:focus,
+.yt-arena__field .form-select:focus {
+    background-color: #F3F8F5;
+    box-shadow: inset 0 0 0 2px rgba(15, 123, 86, 0.35);
+}
+
+.yt-arena__search-btn {
+    height: 50px;
+    padding: 0 1.75rem;
+    border-radius: 10px;
+    border: 0;
+    background: #0F7B56;
+    color: #FFFFFF;
+    font-family: var(--yt-font-body);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 0.18s ease;
+}
+
+.yt-arena__search-btn:hover,
+.yt-arena__search-btn:focus-visible {
+    background: #0A5C40;
+    color: #FFFFFF;
+}
+
+/* Sport ticker */
+.yt-ticker {
+    position: relative;
+    margin: clamp(3rem, 6vw, 4.5rem) -3% 2.25rem;
+    padding: 0.85rem 0;
+    background: var(--arena-lime);
+    color: #0A1F13;
+    transform: rotate(-1.4deg);
+    box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+}
+
+.yt-ticker__track {
+    display: flex;
+    width: max-content;
+    animation: yt-ticker 32s linear infinite;
+}
+
+.yt-ticker:hover .yt-ticker__track,
+.yt-ticker:focus-within .yt-ticker__track {
+    animation-play-state: paused;
+}
+
+.yt-ticker__list {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 1.6rem;
+    margin: 0;
+    padding: 0 0.8rem;
+    list-style: none;
+}
+
+.yt-ticker__list a,
+.yt-ticker__list span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--yt-font-display);
+    font-size: clamp(0.95rem, 1.4vw, 1.15rem);
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: #0A1F13;
+    text-decoration: none;
+}
+
+.yt-ticker__list a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.yt-ticker__sep {
+    font-size: 0.85rem;
+    color: rgba(10, 31, 19, 0.55);
+}
+
+/* Motion */
+@keyframes yt-arena-zoom {
+    from { transform: scale(1.12); }
+    to { transform: scale(1.04); }
+}
+
+@keyframes yt-arena-pulse {
+    0% { transform: scale(0.6); opacity: 0.9; }
+    100% { transform: scale(1.8); opacity: 0; }
+}
+
+@keyframes yt-arena-swoosh {
+    from { transform: skewX(-18deg) scaleX(0); }
+    to { transform: skewX(-18deg) scaleX(1); }
+}
+
+@keyframes yt-arena-rise {
+    from { opacity: 0; transform: rotate(-1.5deg) translateY(24px); }
+    to { opacity: 1; transform: rotate(-1.5deg) translateY(0); }
+}
+
+@keyframes yt-ticker {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .yt-arena__media img,
+    .yt-arena__live::after,
+    .yt-arena__title-hl::after,
+    .yt-scoreboard,
+    .yt-ticker__track {
+        animation: none;
+    }
+}
+
+/* Responsive */
+@media (max-width: 991.98px) {
+    .yt-arena__shade {
+        background:
+            linear-gradient(0deg, rgba(4, 18, 11, 0.97) 0%, rgba(4, 18, 11, 0.7) 40%, rgba(4, 18, 11, 0.55) 100%),
+            linear-gradient(90deg, rgba(4, 18, 11, 0.85) 0%, rgba(4, 18, 11, 0.5) 100%);
+    }
+
+    .yt-arena__lines {
+        left: 70%;
+        width: 120vw;
+    }
+
+    .yt-arena__search-fields {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .yt-arena__search-fields .yt-arena__field:first-child {
+        grid-column: 1 / -1;
+    }
+
+    .yt-arena__search-fields .yt-arena__field:nth-child(2)::before {
+        display: none;
+    }
+
+    .yt-arena__search-btn {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .yt-arena__title-hl {
+        white-space: normal;
+    }
+
+    .yt-arena__stats {
+        gap: 1rem 1.5rem;
+    }
+
+    .yt-btn-lime,
+    .yt-btn-ghost {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .yt-arena__search-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .yt-arena__field + .yt-arena__field::before {
+        display: block;
+        left: 0.75rem;
+        right: 0.75rem;
+        top: -0.25rem;
+        bottom: auto;
+        width: auto;
+        height: 1px;
+    }
 }
 
 /* Editorial Comparison Table */
@@ -630,4 +1278,35 @@
     right: calc(var(--bs-gutter-x) * 0.5);
     bottom: 0;
     border-bottom: 1px solid var(--bs-border-color, #E5ECE8);
+}
+
+/* ===================== Contact section (general enquiries → Admin) ===================== */
+.yt-contact-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 16px;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 32px -16px rgba(16, 24, 40, 0.12);
+}
+.yt-contact-details { display: grid; gap: 1rem; }
+.yt-contact-line { display: flex; align-items: flex-start; gap: 0.875rem; }
+.yt-contact-icon {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ECF6F1;
+  color: #0F7B56;
+  font-size: 1.05rem;
+}
+
+/* Wide g-5 gutters (-1.5rem row margins) overflow the 0.75rem container padding on phones,
+   causing sideways scrolling. Keep the vertical rhythm, tighten only the horizontal gutter. */
+@media (max-width: 575.98px) {
+    .yt-home .row.g-5 {
+        --bs-gutter-x: 1.5rem;
+    }
 }

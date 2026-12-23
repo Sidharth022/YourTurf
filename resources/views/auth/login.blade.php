@@ -2,7 +2,7 @@
 
 @section('title', 'Sign In')
 @section('hero_title', 'Welcome back to YourTurf.')
-@section('hero_subtitle', 'Sign in to manage venues, plans, teams and player experiences from one unified platform.')
+@section('hero_subtitle', 'Sign in to manage venues, bookings, payouts and player experiences from one unified platform.')
 
 @section('content')
     <div class="mb-4">
@@ -44,7 +44,7 @@
         Don't have an account? <a href="{{ route('register') }}" class="fw-semibold">Create one</a>
     </p>
 
-    <div class="auth-divider">Demo access</div>
+   <!--  <div class="auth-divider">Demo access</div>
 
     <details class="auth-demo">
         <summary>
@@ -58,5 +58,5 @@
             <div class="auth-demo-row"><span>Owner (Pro)</span><code>pro@turfsaas.test</code></div>
             <div class="auth-demo-row pt-1 mt-1 border-top"><span>Password</span><code>password</code></div>
         </div>
-    </details>
+    </details> -->
 @endsection

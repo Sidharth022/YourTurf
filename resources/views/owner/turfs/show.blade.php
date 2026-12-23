@@ -93,15 +93,11 @@
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <span>
                         <i class="bi bi-aspect-ratio text-success me-2"></i>
-                        Grounds / Courts ({{ $groundCount }} / {{ $plan ? $plan->formatLimit($plan->max_grounds) : '0' }} Plan Limit)
+                        Grounds / Courts ({{ $groundCount }})
                     </span>
-                    @unless ($groundQuotaReached)
-                        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addGroundModal">
-                            <i class="bi bi-plus-circle me-1"></i>Add Ground
-                        </button>
-                    @else
-                        <a href="{{ route('owner.subscription.index') }}" class="btn btn-warning btn-sm">Upgrade for More Grounds</a>
-                    @endunless
+                    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addGroundModal">
+                        <i class="bi bi-plus-circle me-1"></i>Add Ground
+                    </button>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-turfsaas mb-0 align-middle">
@@ -227,7 +223,10 @@
     <div class="card mb-4">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span><i class="bi bi-envelope-paper text-success me-2"></i>Microsite Contact Enquiries ({{ $turf->inquiries->count() }})</span>
-            <a href="{{ route('owner.turfs.customize', $turf) }}" class="btn btn-sm btn-outline-primary">Edit Page Customization</a>
+            <div class="d-flex gap-2">
+                <a href="{{ route('owner.enquiries.index', ['turf_id' => $turf->id]) }}" class="btn btn-sm btn-outline-secondary">All enquiries</a>
+                <a href="{{ route('owner.turfs.customize', $turf) }}" class="btn btn-sm btn-outline-primary">Edit Page Customization</a>
+            </div>
         </div>
         <div class="table-responsive">
             <table class="table table-turfsaas mb-0 align-middle small">

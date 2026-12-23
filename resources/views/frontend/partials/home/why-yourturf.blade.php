@@ -44,11 +44,15 @@
 
                 <div class="col-lg-8">
                     <div class="yt-why-points">
+                        @php
+                            $whySignupFee = (float) setting('owner_signup_verification_fee', 49);
+                            $whyCommission = rtrim(rtrim(number_format((float) setting('platform_commission_percent', 4), 2, '.', ''), '0'), '.');
+                        @endphp
                         <div class="yt-why-point">
                             <span class="yt-why-num-badge">01</span>
                             <div>
-                                <h4>Launch From ₹499/Month Instead of Paying Agencies Lakhs</h4>
-                                <p>Skip heavy agency design quotes and waiting weeks on developers. Complete a guided 6-step setup and bring your turf online the very same day.</p>
+                                <h4>Launch for ₹{{ $whySignupFee > 0 ? number_format($whySignupFee, 0) : '0' }} Instead of Paying Agencies Lakhs</h4>
+                                <p>Activate your turf account {{ $whySignupFee > 0 ? 'once for ₹' . number_format($whySignupFee, 0) : 'free at ₹0' }} with ₹0/month fixed fees and a single transparent {{ $whyCommission }}% commission on online bookings — everything unlocked from day one.</p>
                             </div>
                         </div>
 
@@ -72,7 +76,7 @@
                             <span class="yt-why-num-badge">04</span>
                             <div>
                                 <h4>Stop Double Bookings &amp; Fake Cash-on-Arrival Holds</h4>
-                                <p>Walk-in counter bookings and online reservations stay synced automatically. Set a minimum online deposit (like 10%) even when Pay at Turf is allowed, so no one blocks prime hours for free and cancels last minute.</p>
+                                <p>Walk-in counter bookings and online reservations stay synced automatically. Set an online token deposit per turf (default 10%) even when Pay at Turf is allowed, so no one blocks prime hours for free and cancels last minute.</p>
                             </div>
                         </div>
 
@@ -80,15 +84,15 @@
                             <span class="yt-why-num-badge">05</span>
                             <div>
                                 <h4>Never Lose a Tournament, Academy, or Group Enquiry</h4>
-                                <p>Every message from your venue contact form and booking questions saves neatly in one place, with clear follow-up stages to turn enquiries into confirmed matches.</p>
+                                <p>Every message from your venue contact form and booking checkout saves neatly in one place, with clear follow-up stages to turn enquiries into confirmed matches.</p>
                             </div>
                         </div>
 
                         <div class="yt-why-point">
                             <span class="yt-why-num-badge">06</span>
                             <div>
-                                <h4>Trusted Razorpay Payments, Staff Tracking &amp; Free Player Accounts</h4>
-                                <p>Accept verified UPI, Cards, and NetBanking alongside counter cash tracking, staff shifts, promo coupons, email/WhatsApp alerts, and a complimentary ₹0 player panel for repeat bookings.</p>
+                                <h4>Get Paid Without Any Gateway Setup</h4>
+                                <p>Players pay by UPI, Cards, or NetBanking through verified Razorpay checkout, and your earnings land in your YourTurf wallet, ready to withdraw to your bank. Counter cash tracking, staff shifts, promo coupons, email SMTP alerts, and free player accounts are built in.</p>
                             </div>
                         </div>
                     </div>

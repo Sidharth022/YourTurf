@@ -6,7 +6,11 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
             <nav aria-label="breadcrumb"><ol class="breadcrumb mb-1 small"><li class="breadcrumb-item"><a href="{{ route('owner.dashboard') }}">Dashboard</a></li><li class="breadcrumb-item active">Analytics &amp; Reports</li></ol></nav>
+            @if (feature_enabled('leads'))
             <h1 class="h3 mb-0">Owner Analytics, Leads Funnel &amp; Pricing Intelligence</h1>
+            @else
+            <h1 class="h3 mb-0">Analytics &amp; Reports</h1>
+            @endif
         </div>
         <a href="{{ route('owner.analytics.export') }}" class="btn btn-outline-primary btn-sm">
             <i class="bi bi-download me-1"></i>Export CSV Report
@@ -22,6 +26,7 @@
                 <small class="text-muted">{{ $summary['turfs_count'] }} turfs &bull; {{ $summary['grounds_count'] }} grounds</small>
             </div>
         </div>
+        @if (feature_enabled('leads'))
         <div class="col-xl-3 col-6">
             <div class="card kpi-card h-100">
                 <div class="kpi-label">Lead Conversion Rate</div>
@@ -36,6 +41,22 @@
                 <small class="text-success">Converted: {{ format_currency($summary['converted_value']) }}</small>
             </div>
         </div>
+        @else
+        <div class="col-xl-3 col-6">
+            <div class="card kpi-card h-100">
+                <div class="kpi-label">Venue Enquiries</div>
+                <div class="kpi-value text-primary">{{ $summary['enquiries_count'] }}</div>
+                <a href="{{ route('owner.enquiries.index') }}" class="small fw-semibold">Open enquiries inbox &rarr;</a>
+            </div>
+        </div>
+        <div class="col-xl-3 col-6">
+            <div class="card kpi-card h-100">
+                <div class="kpi-label">Average Booking Value</div>
+                <div class="kpi-value text-success">{{ format_currency(($summary['total_bookings'] ?? 0) > 0 ? $summary['booking_revenue'] / $summary['total_bookings'] : 0) }}</div>
+                <small class="text-muted">Paid amount per active booking</small>
+            </div>
+        </div>
+        @endif
         <div class="col-xl-3 col-6">
             <div class="card kpi-card h-100">
                 <div class="kpi-label">Slot Bookings &amp; Revenue</div>
@@ -46,6 +67,7 @@
     </div>
 
     <!-- Funnel Chart & Source Breakdown -->
+    @if (feature_enabled('leads'))
     <div class="row g-4 mb-4">
         <div class="col-lg-6">
             <div class="card p-4 h-100">
@@ -86,6 +108,7 @@
             </div>
         </div>
     </div>
+    @endif
 
     <!-- Turf & Services Breakdown -->
     <div class="row g-4">

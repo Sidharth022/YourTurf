@@ -4,10 +4,9 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Owner;
-use App\Models\Plan;
 use App\Models\User;
 use App\Services\OtpService;
-use App\Services\PaymentService;
+use App\Services\OwnerVerificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -68,9 +67,16 @@ class AuthController extends Controller
 
         activity_log('user.login', 'User logged into the platform', $user);
 
-        if ($user->isOwner() && $user->owner?->status === 'pending') {
-            return redirect()->route('owner.registration.checkout')
-                ->with('info', 'Please complete your Owner registration payment to activate your account.');
+        if ($user->isOwner() && $user->owner) {
+            $signupFee = max(0.0, (float) setting('owner_signup_verification_fee', 49));
+            if ($signupFee > 0 && ($user->owner->status === 'pending' || ! $user->owner->verification_fee_paid)) {
+                return redirect()->route('owner.registration.checkout')
+                    ->with('info', 'Please complete your ₹' . number_format($signupFee, 0) . ' one-time Owner signup verification payment to activate your account.');
+            }
+
+            if ($user->owner->status === 'pending') {
+                $user->owner->update(['status' => 'active', 'verification_fee_paid' => true]);
+            }
         }
 
         return redirect()->intended(route($user->dashboardRoute()))
@@ -79,16 +85,14 @@ class AuthController extends Controller
 
     public function showRegister(): View
     {
-        $plans = Plan::query()
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('monthly_price')
-            ->get();
-
-        return view('auth.register', compact('plans'));
+        return view('auth.register');
     }
 
-    public function register(Request $request, PaymentService $paymentService, OtpService $otpService): RedirectResponse
+    public function register(
+        Request $request,
+        OtpService $otpService,
+        OwnerVerificationService $verificationService
+    ): RedirectResponse
     {
         $inputEmail = trim((string) $request->input('email', ''));
         $reusableUnverifiedUser = $inputEmail !== ''
@@ -108,14 +112,17 @@ class AuthController extends Controller
             'business_name' => ['required_if:account_type,owner', 'nullable', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:100'],
             'city' => ['nullable', 'string', 'max:100'],
-            'plan_id' => ['nullable', Rule::exists('plans', 'id')->where(fn ($q) => $q->where('is_active', true)->whereNull('deleted_at'))],
-            'billing_cycle' => ['nullable', 'in:monthly,yearly'],
-            'auto_renew' => ['nullable', 'boolean'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $autoRenew = $request->boolean('auto_renew', false);
-        $user = DB::transaction(function () use ($validated, $paymentService, $reusableUnverifiedUser, $autoRenew): User {
+        if ($validated['account_type'] === 'owner' && ! empty($validated['phone'])) {
+            $verificationService->assertPhoneAvailableForFreeOwner(
+                $validated['phone'],
+                $reusableUnverifiedUser?->owner?->id
+            );
+        }
+
+        $user = DB::transaction(function () use ($validated, $reusableUnverifiedUser): User {
             if ($reusableUnverifiedUser) {
                 $user = $reusableUnverifiedUser;
                 $user->update([
@@ -147,7 +154,8 @@ class AuthController extends Controller
                         $slug = ($baseSlug ?: 'turf-owner') . '-' . $counter++;
                     }
 
-                    // Owner registration is PAID (₹200 base or selected plan), so status starts as 'pending' until paid.
+                    // Owners verify email OTP and complete the one-time ₹49 signup verification (0 = free).
+                    $signupFee = max(0.0, (float) setting('owner_signup_verification_fee', 49));
                     $owner = Owner::create([
                         'user_id' => $user->id,
                         'business_name' => $validated['business_name'],
@@ -156,31 +164,19 @@ class AuthController extends Controller
                         'phone' => $user->phone,
                         'state' => $validated['state'] ?? null,
                         'city' => $validated['city'] ?? null,
-                        'status' => 'pending',
+                        'status' => $signupFee > 0 ? 'pending' : 'active',
+                        'verification_fee_paid' => $signupFee <= 0,
                     ]);
                 } else {
+                    $signupFee = max(0.0, (float) setting('owner_signup_verification_fee', 49));
                     $owner->update([
                         'business_name' => $validated['business_name'],
                         'email' => $user->email,
                         'phone' => $user->phone,
                         'state' => $validated['state'] ?? $owner->state,
                         'city' => $validated['city'] ?? $owner->city,
+                        'status' => $signupFee > 0 && ! $owner->verification_fee_paid ? 'pending' : 'active',
                     ]);
-                }
-
-                $plan = ! empty($validated['plan_id'])
-                    ? Plan::where('is_active', true)->find($validated['plan_id'])
-                    : Plan::where('is_active', true)->orderBy('sort_order')->first();
-
-                if ($plan) {
-                    $billingCycle = $validated['billing_cycle'] ?? 'monthly';
-                    $owner->update([
-                        'pending_plan_id' => $plan->id,
-                        'pending_billing_cycle' => $billingCycle,
-                        'pending_auto_renew' => $autoRenew,
-                    ]);
-                } else {
-                    $owner->update(['status' => 'active']);
                 }
             }
 

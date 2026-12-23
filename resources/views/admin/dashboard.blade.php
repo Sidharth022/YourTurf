@@ -9,9 +9,12 @@
             <h1 class="h3 mb-0">Admin Dashboard</h1>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{{ route('admin.plans.index') }}" class="btn btn-primary btn-sm"><i class="bi bi-box-seam me-1"></i>Manage Plans</a>
+            <a href="{{ route('admin.payouts.index') }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-wallet2 me-1"></i>Payouts ({{ $stats['pending_payouts_count'] ?? 0 }})
+            </a>
+            <a href="{{ route('admin.turfs.index') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-building-check me-1"></i>Turfs ({{ $stats['approved_turfs'] }})</a>
             <a href="{{ route('admin.users.index') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-people me-1"></i>Users</a>
-            <a href="{{ route('admin.settings.index') }}" class="btn btn-outline-dark btn-sm"><i class="bi bi-gear me-1"></i>Settings</a>
+            <a href="{{ route('admin.settings.index') }}" class="btn btn-outline-dark btn-sm"><i class="bi bi-gear me-1"></i>Commission Settings</a>
         </div>
     </div>
 
@@ -23,7 +26,7 @@
                     <div>
                         <div class="kpi-label">Total Users</div>
                         <div class="kpi-value">{{ $stats['total_users'] }}</div>
-                        <small class="text-muted">All roles</small>
+                        <small class="text-muted">{{ $stats['total_owners'] }} owners &bull; {{ $stats['total_customers'] }} players</small>
                     </div>
                     <span class="kpi-icon"><i class="bi bi-people"></i></span>
                 </div>
@@ -34,11 +37,11 @@
             <div class="card kpi-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="kpi-label">Turf Owners</div>
-                        <div class="kpi-value">{{ $stats['total_owners'] }}</div>
-                        <small class="text-warning fw-semibold">{{ $stats['pending_owners'] }} pending payment</small>
+                        <div class="kpi-label">Registered Turfs</div>
+                        <div class="kpi-value">{{ $stats['approved_turfs'] }}</div>
+                        <small class="text-warning fw-semibold">{{ $stats['pending_turfs'] }} pending review</small>
                     </div>
-                    <span class="kpi-icon"><i class="bi bi-shop"></i></span>
+                    <span class="kpi-icon"><i class="bi bi-building-check"></i></span>
                 </div>
             </div>
         </div>
@@ -47,11 +50,11 @@
             <div class="card kpi-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="kpi-label">Customers (Free)</div>
-                        <div class="kpi-value">{{ $stats['total_customers'] }}</div>
-                        <small class="text-success">₹0 signup</small>
+                        <div class="kpi-label">Booking Volume</div>
+                        <div class="kpi-value">{{ format_currency($stats['booking_gmv']) }}</div>
+                        <small class="text-muted">{{ $stats['total_bookings'] }} bookings processed</small>
                     </div>
-                    <span class="kpi-icon"><i class="bi bi-person-badge"></i></span>
+                    <span class="kpi-icon"><i class="bi bi-calendar2-check"></i></span>
                 </div>
             </div>
         </div>
@@ -60,9 +63,9 @@
             <div class="card kpi-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="kpi-label">Subscription Revenue</div>
-                        <div class="kpi-value">{{ format_currency($stats['total_revenue']) }}</div>
-                        <small class="text-success">This month: {{ format_currency($stats['monthly_revenue']) }}</small>
+                        <div class="kpi-label">Commission Earned</div>
+                        <div class="kpi-value">{{ format_currency($stats['commission_earned'] ?? 0) }}</div>
+                        <small class="text-success">Fee Rate: {{ rtrim(rtrim(number_format((float) ($stats['commission_percent'] ?? 4), 2, '.', ''), '0'), '.') }}% &bull; Pending Payouts: {{ format_currency($stats['pending_payouts_amount'] ?? 0) }}</small>
                     </div>
                     <span class="kpi-icon"><i class="bi bi-currency-rupee"></i></span>
                 </div>
@@ -70,38 +73,48 @@
         </div>
     </div>
 
-    <!-- Plans Breakdown & Recent Transactions -->
+    <!-- Single-Commission Economics & Recent Bookings -->
     <div class="row g-4 mb-4">
         <div class="col-lg-5">
             <div class="card h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-box-seam text-success me-2"></i>Owner Plans Breakdown</span>
-                    <a href="{{ route('admin.plans.index') }}" class="small fw-semibold">Edit Plans &rarr;</a>
+                    <span><i class="bi bi-percent text-success me-2"></i>Commission &amp; Fee Model</span>
+                    <a href="{{ route('admin.settings.index') }}" class="small fw-semibold">Edit Rates &rarr;</a>
                 </div>
                 <div class="card-body d-grid gap-3">
-                    @forelse ($plans as $plan)
-                        <div class="border rounded-3 p-3 bg-light">
-                            <div class="d-flex justify-content-between align-items-start mb-1">
-                                <div>
-                                    <span class="fw-bold">{{ $plan->name }}</span>
-                                    <span class="badge bg-success ms-1">₹{{ number_format((float) $plan->monthly_price, 0) }}/mo</span>
-                                </div>
-                                <span class="badge bg-dark">{{ $plan->subscriptions_count }} active</span>
-                            </div>
-                            <div class="small text-muted mb-2">{{ $plan->tagline }}</div>
-                            <div class="d-flex flex-wrap gap-1 small">
-                                <span class="badge bg-white text-dark border">Base: ₹{{ number_format((float) $plan->base_registration_price, 0) }}</span>
-                                @if ($plan->services_enabled)
-                                    <span class="badge bg-primary">+Services: ₹{{ number_format((float) $plan->services_addon_price, 0) }}</span>
-                                @endif
-                                @if ($plan->analytics_enabled || $plan->leads_enabled)
-                                    <span class="badge bg-warning text-dark">+Analytics &amp; Leads: ₹{{ number_format((float) $plan->analytics_leads_addon_price, 0) }}</span>
-                                @endif
+                    <div class="border rounded-3 p-3 bg-light">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold">Owner &amp; Player Onboarding</span>
+                            <span class="badge bg-success">₹0/mo &bull; Owner Verify ₹{{ number_format((float) ($stats['owner_signup_fee'] ?? 49), 0) }}</span>
+                        </div>
+                        <p class="small text-muted mb-0">Players join free (₹0). Owners pay a one-time ₹{{ number_format((float) ($stats['owner_signup_fee'] ?? 49), 0) }} anti-spam verification fee — zero monthly subscriptions, all tools unlocked.</p>
+                    </div>
+                    <div class="row g-2 small">
+                        <div class="col-6">
+                            <div class="border rounded-3 p-2 bg-white h-100">
+                                <div class="text-muted">Online Commission</div>
+                                <div class="fw-bold fs-5 text-success">{{ rtrim(rtrim(number_format((float) ($stats['commission_percent'] ?? 4), 2, '.', ''), '0'), '.') }}%</div>
                             </div>
                         </div>
-                    @empty
-                        <p class="text-muted small mb-0">No plans configured yet.</p>
-                    @endforelse
+                        <div class="col-6">
+                            <div class="border rounded-3 p-2 bg-white h-100">
+                                <div class="text-muted">Gateway Fee</div>
+                                <div class="fw-bold fs-5">{{ rtrim(rtrim(number_format((float) ($stats['convenience_percent'] ?? 2.5), 2, '.', ''), '0'), '.') }}% <small class="text-muted fw-normal">(min ₹{{ number_format((float) ($stats['min_convenience_fee'] ?? 25), 0) }})</small></div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="border rounded-3 p-2 bg-white h-100">
+                                <div class="text-muted">On-Arrival Min Token</div>
+                                <div class="fw-bold fs-5">{{ (int) ($stats['min_on_arrival_percent'] ?? 20) }}%</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="border rounded-3 p-2 bg-white h-100">
+                                <div class="text-muted">Convenience Fees</div>
+                                <div class="fw-bold fs-5">{{ format_currency($stats['convenience_fees'] ?? 0) }}</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -109,37 +122,38 @@
         <div class="col-lg-7">
             <div class="card h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-receipt text-success me-2"></i>Recent Subscription Transactions</span>
-                    <a href="{{ route('admin.transactions.index') }}" class="small fw-semibold">All Invoices &rarr;</a>
+                    <span><i class="bi bi-calendar2-check text-success me-2"></i>Recent Bookings &amp; Splits</span>
+                    <a href="{{ route('admin.transactions.index') }}" class="small fw-semibold">Refunds &amp; Ledger &rarr;</a>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-turfsaas mb-0 align-middle">
                         <thead>
                             <tr>
-                                <th>Invoice</th>
-                                <th>Owner</th>
-                                <th>Plan</th>
+                                <th>Ref</th>
+                                <th>Venue / Owner</th>
                                 <th>Total</th>
+                                <th>Commission</th>
                                 <th>Status</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @forelse ($recentPayments as $payment)
+                            @forelse ($recentBookings as $bk)
                                 <tr>
-                                    <td class="fw-semibold text-nowrap">
-                                        <a href="{{ route('admin.transactions.receipt', $payment) }}">{{ $payment->invoice_number }}</a>
-                                    </td>
-                                    <td>{{ $payment->owner?->business_name ?? '—' }}</td>
-                                    <td>{{ $payment->plan?->name ?? '—' }}</td>
-                                    <td class="fw-semibold">{{ format_currency($payment->total_amount) }}</td>
+                                    <td class="fw-semibold text-nowrap">{{ $bk->booking_reference }}</td>
                                     <td>
-                                        <span class="badge {{ $payment->status === 'paid' ? 'badge-paid' : ($payment->status === 'pending' ? 'badge-pending' : 'badge-cancelled') }}">
-                                            {{ ucfirst($payment->status) }}
+                                        <div>{{ $bk->turf?->name ?? '—' }}</div>
+                                        <small class="text-muted">{{ $bk->owner?->business_name ?? '' }}</small>
+                                    </td>
+                                    <td class="fw-semibold">{{ format_currency($bk->total_amount) }}</td>
+                                    <td class="small text-success">{{ format_currency($bk->platform_commission) }}</td>
+                                    <td>
+                                        <span class="badge {{ $bk->status === 'confirmed' || $bk->status === 'completed' ? 'badge-paid' : ($bk->status === 'pending' ? 'badge-pending' : 'badge-cancelled') }}">
+                                            {{ ucfirst($bk->status) }}
                                         </span>
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="5" class="text-center text-muted py-4">No payments recorded yet.</td></tr>
+                                <tr><td colspan="5" class="text-center text-muted py-4">No bookings recorded yet.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

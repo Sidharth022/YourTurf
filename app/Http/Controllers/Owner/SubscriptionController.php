@@ -72,6 +72,18 @@ class SubscriptionController extends Controller
 
         $autoRenew = $request->boolean('auto_renew', false);
         $plan = Plan::where('is_active', true)->findOrFail($validated['plan_id']);
+
+        if ($plan->is_free && ($owner->verification_fee_paid || (float) $plan->verification_fee <= 0)) {
+            $paymentService->activateFreePlanDirectly($owner, $plan);
+            session()->flash('success', "Switched to {$plan->name} (Commission model active).");
+
+            return response()->json([
+                'ok' => true,
+                'activated' => true,
+                'redirect_url' => route('owner.subscription.index'),
+            ]);
+        }
+
         $pendingPayment = $paymentService->initiateOwnerPlanChangeCheckout(
             $owner,
             $plan,
@@ -208,6 +220,13 @@ class SubscriptionController extends Controller
         }
 
         $plan = Plan::where('is_active', true)->findOrFail($validated['plan_id']);
+
+        if ($plan->is_free && ($owner->verification_fee_paid || (float) $plan->verification_fee <= 0)) {
+            $paymentService->activateFreePlanDirectly($owner, $plan);
+
+            return redirect()->route('owner.subscription.index')
+                ->with('success', "Switched to {$plan->name} (Commission model active).");
+        }
 
         $payment = $paymentService->switchOrUpgradeOwnerSubscription(
             $owner,

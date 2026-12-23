@@ -40,7 +40,7 @@ class ServiceController extends Controller
 
         $services = $query->paginate(12)->withQueryString();
         $serviceCount = $owner->services()->count();
-        $serviceQuotaReached = plan_limit_reached('services', $serviceCount, $owner);
+        $serviceQuotaReached = false;
 
         return view('owner.services.index', compact(
             'owner',
@@ -55,11 +55,6 @@ class ServiceController extends Controller
     public function store(SaveServiceRequest $request): RedirectResponse
     {
         $owner = $this->owner();
-
-        if (plan_limit_reached('services', $owner->services()->count(), $owner)) {
-            return redirect()->route('owner.subscription.index')
-                ->with('warning', 'Service limit reached on your current plan. Upgrade to Pro Scale for unlimited services.');
-        }
 
         $validated = $request->validated();
         $slug = $this->generateUniqueSlug(

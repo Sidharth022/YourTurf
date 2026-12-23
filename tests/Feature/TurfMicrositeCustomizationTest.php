@@ -41,9 +41,11 @@ class TurfMicrositeCustomizationTest extends TestCase
         $response->assertDontSee('ts-public-navbar', false);
         $response->assertSee('&copy; ' . date('Y') . ' ' . e($turf->name) . '. All rights reserved.', false);
 
-        // Dynamic theme tokens injected
+        // Dynamic theme tokens & favicon injected
         $response->assertSee('--turf-primary: #0F7B56;', false);
         $response->assertSee('--turf-secondary: #0D1912;', false);
+        $response->assertSee('favicon.svg', false);
+        $response->assertSee('<meta name="theme-color" content="#0F7B56">', false);
 
         // Published services, gallery LightGallery & social links rendered
         $response->assertSee($turf->banner_title);
@@ -118,11 +120,13 @@ class TurfMicrositeCustomizationTest extends TestCase
         $this->assertNotNull($uploadedGalleryPath);
         Storage::disk('public')->assertExists($uploadedGalleryPath);
 
-        // Public microsite immediately reflects new colors, title, logo & socials
+        // Public microsite immediately reflects new colors, title, logo, favicon & socials
         $publicPage = $this->get(route('turfs.show', $turf));
         $publicPage->assertOk()
             ->assertSee('--turf-primary: #E11D48;', false)
             ->assertSee('--turf-secondary: #111827;', false)
+            ->assertSee('<link rel="icon" href="' . $turf->logoUrl() . '">', false)
+            ->assertSee('<meta name="theme-color" content="#E11D48">', false)
             ->assertSee('Crimson Championship Arena')
             ->assertSee('https://instagram.com/crimsonarena', false)
             ->assertSee('custom@crimsonarena.test');
@@ -180,12 +184,12 @@ class TurfMicrositeCustomizationTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_public_contact_form_saves_inquiry_for_growth_and_lead_for_pro(): void
+    public function test_public_contact_form_saves_inquiry_and_auto_creates_lead_for_every_active_owner(): void
     {
         $growthTurf = Turf::where('slug', 'greenfield-sindhu-bhavan')->firstOrFail();
         $proTurf = Turf::where('slug', 'apex-7v7-andheri-west')->firstOrFail();
 
-        // Growth owner turf receives TurfInquiry (without creating Lead since Leads CRM is Pro-only)
+        // Owner 1 turf receives TurfInquiry AND auto-captured Lead (no paid tier gate)
         $res1 = $this->post(route('turfs.contact', $growthTurf), [
             'name' => 'Siddharth Shah',
             'email' => 'siddharth@example.com',
@@ -199,12 +203,13 @@ class TurfMicrositeCustomizationTest extends TestCase
             'owner_id' => $growthTurf->owner_id,
             'email' => 'siddharth@example.com',
         ]);
-        $this->assertDatabaseMissing('leads', [
+        $this->assertDatabaseHas('leads', [
             'turf_id' => $growthTurf->id,
+            'owner_id' => $growthTurf->owner_id,
             'email' => 'siddharth@example.com',
         ]);
 
-        // Pro owner turf receives TurfInquiry AND auto-captured Lead (even without optional phone)
+        // Owner 2 turf also receives TurfInquiry AND auto-captured Lead (even without optional phone)
         $res2 = $this->post(route('turfs.contact', $proTurf), [
             'name' => 'Kabir Mehta',
             'email' => 'kabir@example.com',

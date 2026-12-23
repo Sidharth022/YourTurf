@@ -20,51 +20,52 @@ if (! function_exists('owner_active_plan')) {
 
 if (! function_exists('plan_allows')) {
     /**
-     * Check whether the Owner's active subscription enables a feature flag.
-     * Examples: 'services_enabled', 'analytics_enabled', 'leads_enabled', 'custom_forms_enabled', 'coupons_enabled', 'whatsapp_enabled'.
+     * Check whether the platform unlocks a feature for an active Owner.
+     * WhatsApp integration and Custom Form Builder are disabled platform-wide in favor of default forms & Email alerts.
      */
     function plan_allows(string $feature, ?Owner $owner = null): bool
     {
-        $plan = owner_active_plan($owner);
-        if (! $plan) {
+        $owner = $owner ?? current_owner();
+        if (! $owner || $owner->status !== 'active') {
             return false;
         }
 
-        return (bool) data_get($plan, $feature, false);
+        if (in_array($feature, ['whatsapp_enabled', 'custom_forms_enabled'], true)) {
+            return false;
+        }
+
+        return in_array($feature, [
+            'services_enabled',
+            'analytics_enabled',
+            'leads_enabled',
+            'coupons_enabled',
+            'advanced_reports_enabled',
+        ], true);
     }
 }
 
 if (! function_exists('plan_remaining_limit')) {
     /**
      * Return remaining quota for a resource ('turfs', 'grounds', 'staff', 'services').
-     * Returns -1 when the plan allows unlimited usage.
+     * Single-commission mode grants unlimited usage (-1) to all active owners.
      */
     function plan_remaining_limit(string $resource, int $currentUsage = 0, ?Owner $owner = null): int
     {
-        $plan = owner_active_plan($owner);
-        if (! $plan) {
+        $owner = $owner ?? current_owner();
+        if (! $owner || $owner->status !== 'active') {
             return 0;
         }
 
-        $column = 'max_' . $resource;
-        $limit = (int) ($plan->{$column} ?? 0);
-
-        if ($limit < 0) {
-            return -1;
-        }
-
-        return max(0, $limit - $currentUsage);
+        return -1;
     }
 }
 
 if (! function_exists('plan_limit_reached')) {
     /**
-     * Determine whether an Owner has reached their plan cap for a given resource.
+     * Determine whether an Owner has reached a resource cap (unlimited in commission-only mode).
      */
     function plan_limit_reached(string $resource, int $currentUsage = 0, ?Owner $owner = null): bool
     {
-        $remaining = plan_remaining_limit($resource, $currentUsage, $owner);
-
-        return $remaining === 0;
+        return false;
     }
 }

@@ -3,9 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Owner;
-use App\Models\Plan;
-use App\Models\Subscription;
-use App\Models\SubscriptionPayment;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -13,14 +10,13 @@ use Illuminate\Support\Facades\Hash;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed baseline roles, settings, 3 SaaS pricing plans, and demo accounts.
+     * Seed baseline roles, single-commission settings, and demo accounts.
      */
     public function run(): void
     {
         $this->call([
             RolePermissionSeeder::class,
             SettingSeeder::class,
-            PlanSeeder::class,
         ]);
 
         User::firstOrCreate(
@@ -47,7 +43,7 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        $owner = Owner::firstOrCreate(
+        Owner::firstOrCreate(
             ['user_id' => $ownerUser->id],
             [
                 'business_name' => 'GreenField Sports Arena',
@@ -57,42 +53,9 @@ class DatabaseSeeder extends Seeder
                 'city' => 'Ahmedabad',
                 'state' => 'Gujarat',
                 'status' => 'active',
+                'verification_fee_paid' => true,
             ]
         );
-
-        $growthPlan = Plan::where('slug', 'growth-services')->first() ?? Plan::first();
-        if ($growthPlan && ! $owner->subscriptions()->exists()) {
-            $sub = Subscription::create([
-                'owner_id' => $owner->id,
-                'plan_id' => $growthPlan->id,
-                'billing_cycle' => 'monthly',
-                'status' => 'active',
-                'amount_paid' => $growthPlan->monthly_price,
-                'starts_at' => now()->subDays(5),
-                'ends_at' => now()->addDays(25),
-                'notes' => 'Seeded demo active Growth Services subscription',
-            ]);
-
-            SubscriptionPayment::firstOrCreate(
-                ['invoice_number' => 'INV-2026-1001'],
-                [
-                    'owner_id' => $owner->id,
-                    'subscription_id' => $sub->id,
-                    'plan_id' => $growthPlan->id,
-                    'transaction_id' => 'TXN-SEED-1001',
-                    'razorpay_order_id' => 'order_seed_1001',
-                    'razorpay_payment_id' => 'pay_seed_1001',
-                    'amount' => $growthPlan->monthly_price,
-                    'gst_amount' => 0,
-                    'total_amount' => $growthPlan->monthly_price,
-                    'currency' => 'INR',
-                    'payment_method' => 'razorpay_upi',
-                    'payment_type' => 'registration',
-                    'status' => 'paid',
-                    'paid_at' => now()->subDays(5),
-                ]
-            );
-        }
 
         User::firstOrCreate(
             ['email' => 'customer@turfsaas.test'],

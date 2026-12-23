@@ -4,13 +4,11 @@ namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Owner\UpdateSmtpSettingsRequest;
-use App\Http\Requests\Owner\UpdateWhatsappSettingsRequest;
 use App\Models\CommunicationLog;
 use App\Models\CommunicationTemplate;
 use App\Models\Owner;
 use App\Models\OwnerCommunicationSetting;
 use App\Services\MailNotificationService;
-use App\Services\WhatsappService;
 use App\Traits\HandlesOwnerContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,19 +27,13 @@ class CommunicationController extends Controller
         $this->ensureDefaultTemplates($owner);
 
         $emailTemplates = $owner->communicationTemplates()->where('channel', 'email')->orderBy('id')->get();
-        $whatsappTemplates = $owner->communicationTemplates()->where('channel', 'whatsapp')->orderBy('id')->get();
         $emailLogs = $owner->communicationLogs()->where('channel', 'email')->latest('id')->take(10)->get();
-        $whatsappLogs = $owner->communicationLogs()->where('channel', 'whatsapp')->latest('id')->take(10)->get();
-        $whatsappAllowed = plan_allows('whatsapp_enabled', $owner);
 
         return view('owner.communications.index', compact(
             'owner',
             'commSetting',
             'emailTemplates',
-            'whatsappTemplates',
-            'emailLogs',
-            'whatsappLogs',
-            'whatsappAllowed'
+            'emailLogs'
         ));
     }
 
@@ -158,66 +150,6 @@ class CommunicationController extends Controller
             ->with('success', "Template '{$template->name}' updated.");
     }
 
-    public function updateWhatsapp(UpdateWhatsappSettingsRequest $request): RedirectResponse
-    {
-        $owner = $this->owner();
-        abort_unless(plan_allows('whatsapp_enabled', $owner), 403, 'Pro Scale plan required for WhatsApp Cloud API.');
-
-        $setting = $this->resolveSetting($owner);
-        $validated = $request->validated();
-
-        $data = [
-            'whatsapp_phone_number_id' => $validated['whatsapp_phone_number_id'],
-            'whatsapp_waba_id' => $validated['whatsapp_waba_id'],
-            'whatsapp_verify_token' => $validated['whatsapp_verify_token'] ?? 'turfsaas_wa_verify',
-            'whatsapp_enabled' => $request->boolean('whatsapp_enabled', true),
-        ];
-
-        if (! empty($validated['whatsapp_access_token'])) {
-            $data['whatsapp_access_token'] = $validated['whatsapp_access_token'];
-        }
-
-        $setting->update($data);
-        activity_log('communications.whatsapp_updated', 'Updated WhatsApp Cloud API credentials', $setting);
-
-        return redirect()->route('owner.communications.index', ['#tabWhatsapp'])
-            ->with('success', 'WhatsApp Cloud API credentials saved.');
-    }
-
-    public function sendTestWhatsapp(Request $request, WhatsappService $whatsapp): RedirectResponse
-    {
-        $owner = $this->owner();
-        abort_unless(plan_allows('whatsapp_enabled', $owner), 403, 'Pro Scale plan required for WhatsApp Cloud API.');
-
-        $validated = $request->validate([
-            'test_phone' => ['nullable', 'string', 'max:25'],
-        ]);
-
-        $recipient = trim((string) ($validated['test_phone'] ?? $owner->phone ?? ''));
-        if ($recipient === '') {
-            return redirect()->route('owner.communications.index', ['#tabWhatsapp'])
-                ->with('error', 'Please enter a valid recipient phone number before testing WhatsApp Cloud API.');
-        }
-
-        $result = $whatsapp->sendApprovedTemplate(
-            $owner,
-            $recipient,
-            'hello_world',
-            [],
-            'en_US'
-        );
-
-        activity_log('communications.test_whatsapp', "WhatsApp test to {$recipient} ({$result['status']})");
-
-        if (! $result['ok']) {
-            return redirect()->route('owner.communications.index', ['#tabWhatsapp'])
-                ->with('warning', 'WhatsApp message was not delivered: ' . ($result['error'] ?? 'Check Meta credentials.'));
-        }
-
-        return redirect()->route('owner.communications.index', ['#tabWhatsapp'])
-            ->with('success', "WhatsApp message sent via Meta Cloud API to {$recipient}.");
-    }
-
     protected function resolveSetting(Owner $owner): OwnerCommunicationSetting
     {
         return OwnerCommunicationSetting::firstOrCreate(
@@ -241,8 +173,6 @@ class CommunicationController extends Controller
             ['channel' => 'email', 'slug' => 'payment-receipt', 'name' => 'Payment Receipt', 'subject' => 'Payment Receipt for Booking #{{booking_ref}}', 'body' => 'Thank you for paying ₹{{amount}} at {{turf_name}}.', 'is_active' => true],
             ['channel' => 'email', 'slug' => 'cancellation-notice', 'name' => 'Cancellation Notice', 'subject' => 'Booking #{{booking_ref}} Cancelled & Refund Status', 'body' => 'Your booking #{{booking_ref}} has been cancelled per venue policy.', 'is_active' => true],
             ['channel' => 'email', 'slug' => 'slot-reminder', 'name' => 'Slot Reminder (2h Prior)', 'subject' => 'Reminder: Your match starts in 2 hours!', 'body' => 'Your match at {{turf_name}} starts at {{start_time}}. Arrive 15 minutes early.', 'is_active' => false],
-            ['channel' => 'whatsapp', 'slug' => 'booking_confirmed_v2', 'name' => 'booking_confirmed_v2', 'subject' => null, 'body' => 'Hi {{1}}, your turf booking at {{2}} is confirmed for {{3}} ({{4}}).', 'is_active' => true],
-            ['channel' => 'whatsapp', 'slug' => 'slot_reminder_2hr', 'name' => 'slot_reminder_2hr', 'subject' => null, 'body' => 'Reminder: Match at {{1}} begins in 2 hours! Show code {{2}} at reception.', 'is_active' => true],
         ];
 
         foreach ($defaults as $tpl) {

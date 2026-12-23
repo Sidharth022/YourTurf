@@ -7,12 +7,22 @@ use App\Http\Requests\Owner\SaveCouponRequest;
 use App\Models\Coupon;
 use App\Traits\HandlesOwnerContext;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-class CouponController extends Controller
+class CouponController extends Controller implements HasMiddleware
 {
     use HandlesOwnerContext;
+
+    /**
+     * Hidden at launch: switch on with FEATURE_COUPONS=true (config/features.php).
+     */
+    public static function middleware(): array
+    {
+        return [new Middleware("feature:coupons")];
+    }
 
     public function index(Request $request): View
     {

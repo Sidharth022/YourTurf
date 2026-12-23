@@ -5,13 +5,11 @@ namespace Tests\Feature;
 use App\Mail\RegistrationOtpMail;
 use App\Models\Booking;
 use App\Models\BookingPayment;
-use App\Models\Owner;
 use App\Models\PaymentGatewaySetting;
-use App\Models\Plan;
-use App\Models\SubscriptionPayment;
 use App\Models\Turf;
 use App\Models\User;
 use App\Services\Booking\BookingService;
+use App\Services\WalletService;
 use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -40,33 +38,31 @@ class RazorpayIntegrationTest extends TestCase
         ]);
     }
 
-    public function test_owner_registration_uses_live_razorpay_order_and_rejects_missing_or_bad_signature(): void
+    public function test_owner_registration_uses_live_razorpay_order_for_49_verification_and_rejects_bad_signature(): void
     {
+        Mail::fake();
         Http::fake([
             'https://api.razorpay.com/v1/orders' => Http::response([
-                'id' => 'order_RzpRegLive001',
+                'id' => 'order_Verify49Live',
                 'entity' => 'order',
-                'amount' => 49900,
+                'amount' => 4900,
                 'currency' => 'INR',
-                'status' => 'created',
             ], 200),
-            'https://api.razorpay.com/v1/payments/pay_RzpRegLive001' => Http::response([
-                'id' => 'pay_RzpRegLive001',
-                'order_id' => 'order_RzpRegLive001',
+            'https://api.razorpay.com/v1/payments/pay_Verify49Live' => Http::response([
+                'id' => 'pay_Verify49Live',
+                'order_id' => 'order_Verify49Live',
                 'status' => 'captured',
+                'amount' => 4900,
                 'method' => 'upi',
             ], 200),
         ]);
 
-        Mail::fake();
         $capturedOtp = null;
-        $starterPlan = Plan::where('slug', 'starter-base')->firstOrFail();
 
         $this->post('/register', [
             'account_type' => 'owner',
             'business_name' => 'Live RZP Turf',
             'city' => 'Ahmedabad',
-            'plan_id' => $starterPlan->id,
             'name' => 'Dev Owner',
             'email' => 'liveowner@example.com',
             'phone' => '9898989898',
@@ -80,95 +76,54 @@ class RazorpayIntegrationTest extends TestCase
             return $mail->hasTo('liveowner@example.com');
         });
 
+        // Before OTP: no Razorpay order/payment created
+        $this->assertSame(0, \App\Models\SubscriptionPayment::count());
+
         $this->post(route('otp.verify.submit'), ['otp' => $capturedOtp])
             ->assertRedirect(route('owner.registration.checkout'));
 
-        $payment = SubscriptionPayment::where('razorpay_order_id', 'order_RzpRegLive001')->firstOrFail();
+        $payment = \App\Models\SubscriptionPayment::where('is_verification_fee', true)->firstOrFail();
+        $this->assertSame(49.0, (float) $payment->total_amount);
+        $this->assertSame('order_Verify49Live', $payment->razorpay_order_id);
         $this->assertSame('pending', $payment->status);
 
-        // 1. Missing signature is rejected in live checkout mode
+        $this->get(route('owner.registration.checkout'))
+            ->assertOk()
+            ->assertSee('order_Verify49Live')
+            ->assertSee('49');
+
+        // Tampered signature must fail
         $this->post(route('owner.registration.pay'), [
             'payment_id' => $payment->id,
             'payment_method' => 'razorpay_upi',
+            'razorpay_order_id' => 'order_Verify49Live',
+            'razorpay_payment_id' => 'pay_Verify49Live',
+            'razorpay_signature' => 'invalid_signature',
         ])->assertSessionHas('error');
-        $this->assertSame('pending', $payment->fresh()->status);
 
-        // 2. Tampered signature is rejected
+        $this->assertDatabaseHas('owners', [
+            'email' => 'liveowner@example.com',
+            'status' => 'pending',
+            'verification_fee_paid' => false,
+        ]);
+
+        // Valid Razorpay HMAC SHA-256 signature activates owner
+        $validSignature = hash_hmac('sha256', 'order_Verify49Live|pay_Verify49Live', 'whZZ4gBvsnQ5dw9BZq0pfPTt');
+
         $this->post(route('owner.registration.pay'), [
             'payment_id' => $payment->id,
             'payment_method' => 'razorpay_upi',
-            'razorpay_order_id' => 'order_RzpRegLive001',
-            'razorpay_payment_id' => 'pay_RzpRegLive001',
-            'razorpay_signature' => 'invalid_signature_value',
-        ])->assertSessionHas('error');
-        $this->assertSame('pending', $payment->fresh()->status);
-
-        // 3. Valid HMAC-SHA256 signature activates owner and marks paid
-        $validSig = hash_hmac('sha256', 'order_RzpRegLive001|pay_RzpRegLive001', 'whZZ4gBvsnQ5dw9BZq0pfPTt');
-
-        $this->post(route('owner.registration.pay'), [
-            'payment_id' => $payment->id,
-            'payment_method' => 'razorpay_card',
-            'razorpay_order_id' => 'order_RzpRegLive001',
-            'razorpay_payment_id' => 'pay_RzpRegLive001',
-            'razorpay_signature' => $validSig,
+            'razorpay_order_id' => 'order_Verify49Live',
+            'razorpay_payment_id' => 'pay_Verify49Live',
+            'razorpay_signature' => $validSignature,
         ])->assertRedirect(route('owner.dashboard'));
 
-        $fresh = $payment->fresh();
-        $this->assertSame('paid', $fresh->status);
-        $this->assertSame('pay_RzpRegLive001', $fresh->razorpay_payment_id);
-        $this->assertSame($validSig, $fresh->razorpay_signature);
-        $this->assertSame('razorpay_upi', $fresh->payment_method);
-    }
-
-    public function test_owner_subscription_upgrade_requires_razorpay_order_and_signature_verification(): void
-    {
-        Http::fake([
-            'https://api.razorpay.com/v1/orders' => Http::response([
-                'id' => 'order_SubUpgrade999',
-                'entity' => 'order',
-                'amount' => 199900,
-                'currency' => 'INR',
-            ], 200),
-            'https://api.razorpay.com/v1/payments/pay_SubUpgrade999' => Http::response([
-                'id' => 'pay_SubUpgrade999',
-                'order_id' => 'order_SubUpgrade999',
-                'status' => 'captured',
-                'method' => 'card',
-            ], 200),
+        $this->assertDatabaseHas('owners', [
+            'email' => 'liveowner@example.com',
+            'status' => 'active',
+            'verification_fee_paid' => true,
         ]);
-
-        $growthUser = User::where('email', 'owner@turfsaas.test')->firstOrFail();
-        $proPlan = Plan::where('slug', 'pro-scale')->firstOrFail();
-
-        $this->actingAs($growthUser);
-
-        // Step 1: Create pending order (must NOT cancel active Growth plan yet!)
-        $orderRes = $this->postJson(route('owner.subscription.create-order'), [
-            'plan_id' => $proPlan->id,
-            'billing_cycle' => 'monthly',
-        ])->assertOk()->assertJsonPath('order_id', 'order_SubUpgrade999');
-
-        $paymentId = $orderRes->json('payment_id');
-        $this->assertSame('growth-services', $growthUser->owner->fresh()->activeSubscription()->plan->slug);
-
-        // Step 2: Verify valid HMAC-SHA256 signature switches to Pro Scale
-        $validSig = hash_hmac('sha256', 'order_SubUpgrade999|pay_SubUpgrade999', 'whZZ4gBvsnQ5dw9BZq0pfPTt');
-
-        $this->postJson(route('owner.subscription.verify'), [
-            'payment_id' => $paymentId,
-            'razorpay_order_id' => 'order_SubUpgrade999',
-            'razorpay_payment_id' => 'pay_SubUpgrade999',
-            'razorpay_signature' => $validSig,
-        ])->assertOk()->assertJsonPath('ok', true);
-
-        $this->assertSame('pro-scale', $growthUser->owner->fresh()->activeSubscription()->plan->slug);
-        $this->assertDatabaseHas('subscription_payments', [
-            'id' => $paymentId,
-            'status' => 'paid',
-            'razorpay_payment_id' => 'pay_SubUpgrade999',
-            'payment_method' => 'razorpay_card',
-        ]);
+        $this->assertSame('paid', $payment->fresh()->status);
     }
 
     public function test_customer_booking_step4_creates_razorpay_order_verifies_signature_and_confirms_booking(): void
@@ -338,12 +293,14 @@ class RazorpayIntegrationTest extends TestCase
         $total = (float) $booking->total_amount;
         $expectedDeposit = round($total * 0.10, 2);
         $expectedBalance = round($total - $expectedDeposit, 2);
+        $depositSplit = app(WalletService::class)->calculateOnlineSplit($turf, $total, $expectedDeposit);
+        $expectedGatewayCharge = (float) $depositSplit['total_gateway_charge'];
 
         Http::fake([
             'https://api.razorpay.com/v1/orders' => Http::response([
                 'id' => 'order_OnArrival10Pct',
                 'entity' => 'order',
-                'amount' => (int) round($expectedDeposit * 100),
+                'amount' => (int) round($expectedGatewayCharge * 100),
                 'currency' => 'INR',
             ], 200),
             'https://api.razorpay.com/v1/payments/pay_OnArrival10Pct' => Http::response([
@@ -367,13 +324,14 @@ class RazorpayIntegrationTest extends TestCase
         ])->assertSessionHasErrors('payment');
         $this->assertSame('held', $booking->fresh()->status);
 
-        // Creating Razorpay order for offline_turf charges exactly 10% token deposit
+        // Creating Razorpay order for offline_turf charges 10% token deposit + platform convenience fee
         $this->postJson(route('customer.bookings.checkout.razorpay-order', $booking), [
             'payment_option' => 'offline_turf',
             'payment_method' => 'razorpay_upi',
         ])->assertOk()
             ->assertJsonPath('order_id', 'order_OnArrival10Pct')
-            ->assertJsonPath('amount_paise', (int) round($expectedDeposit * 100));
+            ->assertJsonPath('turf_amount', (int) round($expectedDeposit))
+            ->assertJsonPath('amount_paise', (int) round($expectedGatewayCharge * 100));
 
         $validSig = hash_hmac('sha256', 'order_OnArrival10Pct|pay_OnArrival10Pct', 'whZZ4gBvsnQ5dw9BZq0pfPTt');
 

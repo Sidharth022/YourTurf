@@ -4,10 +4,8 @@ namespace Tests\Feature;
 
 use App\Mail\RegistrationOtpMail;
 use App\Models\Owner;
-use App\Models\Plan;
-use App\Models\Subscription;
 use App\Models\User;
-use Database\Seeders\PlanSeeder;
+use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -52,18 +50,16 @@ class ExampleTest extends TestCase
         $this->assertNotNull(User::where('email', 'priya@example.com')->firstOrFail()->email_verified_at);
     }
 
-    public function test_owner_registration_is_paid_and_activates_after_checkout(): void
+    public function test_owner_registration_requires_49_verification_payment_after_email_otp(): void
     {
         Mail::fake();
         $capturedOtp = null;
-        $this->seed([SettingSeeder::class, PlanSeeder::class]);
-        $starterPlan = Plan::where('slug', 'starter-base')->firstOrFail();
+        $this->seed([SettingSeeder::class, DatabaseSeeder::class]);
 
         $response = $this->post('/register', [
             'account_type' => 'owner',
             'business_name' => 'Apex Turf Club',
             'city' => 'Ahmedabad',
-            'plan_id' => $starterPlan->id,
             'name' => 'Rahul Sharma',
             'email' => 'rahul@example.com',
             'phone' => '9876543210',
@@ -83,46 +79,51 @@ class ExampleTest extends TestCase
             ->assertRedirect(route('owner.registration.checkout'));
 
         $this->assertDatabaseHas('users', ['email' => 'rahul@example.com', 'role' => 'owner']);
-        $this->assertDatabaseHas('owners', ['business_name' => 'Apex Turf Club', 'status' => 'pending']);
-        $this->assertDatabaseHas('subscription_payments', ['amount' => 499.00, 'status' => 'pending']);
-
-        // Unpaid owner cannot bypass checkout to owner dashboard
-        $this->get(route('owner.dashboard'))->assertRedirect(route('owner.registration.checkout'));
-
-        $payment = \App\Models\SubscriptionPayment::where('status', 'pending')->firstOrFail();
-
-        $payResponse = $this->post(route('owner.registration.pay'), [
-            'payment_id' => $payment->id,
-            'payment_method' => 'razorpay_upi',
+        $this->assertDatabaseHas('owners', [
+            'business_name' => 'Apex Turf Club',
+            'status' => 'pending',
+            'verification_fee_paid' => false,
         ]);
 
-        $payResponse->assertRedirect(route('owner.dashboard'));
-        $this->assertDatabaseHas('owners', ['business_name' => 'Apex Turf Club', 'status' => 'active']);
-        $this->assertDatabaseHas('subscription_payments', ['id' => $payment->id, 'status' => 'paid', 'total_amount' => 499.00]);
-        $this->assertDatabaseHas('subscriptions', ['id' => $payment->subscription_id, 'status' => 'active']);
+        // Unpaid pending owner is gated away from owner dashboard
+        $this->get(route('owner.dashboard'))->assertRedirect(route('owner.registration.checkout'));
+
+        $verificationPayment = \App\Models\SubscriptionPayment::where('is_verification_fee', true)
+            ->where('status', 'pending')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame(49.0, (float) $verificationPayment->total_amount);
+
+        $this->get(route('owner.registration.checkout'))
+            ->assertOk()
+            ->assertSee('49');
+
+        $this->post(route('owner.registration.pay'), [
+            'payment_id' => $verificationPayment->id,
+            'payment_method' => 'razorpay_upi',
+        ])->assertRedirect(route('owner.dashboard'));
+
+        $this->assertDatabaseHas('owners', [
+            'business_name' => 'Apex Turf Club',
+            'status' => 'active',
+            'verification_fee_paid' => true,
+        ]);
+        $this->get(route('owner.dashboard'))->assertStatus(200);
     }
 
     public function test_role_middleware_blocks_cross_role_access(): void
     {
-        $this->seed([RolePermissionSeeder::class, PlanSeeder::class]);
+        $this->seed([RolePermissionSeeder::class]);
 
         $customer = User::factory()->create(['role' => 'customer']);
         $ownerUser = User::factory()->create(['role' => 'owner']);
-        $owner = Owner::create([
+        Owner::create([
             'user_id' => $ownerUser->id,
             'business_name' => 'Owner One Turf',
             'slug' => 'owner-one-turf',
             'status' => 'active',
-        ]);
-        $plan = Plan::firstOrFail();
-        Subscription::create([
-            'owner_id' => $owner->id,
-            'plan_id' => $plan->id,
-            'billing_cycle' => 'monthly',
-            'amount' => $plan->monthly_price,
-            'starts_at' => now(),
-            'ends_at' => now()->addMonth(),
-            'status' => 'active',
+            'verification_fee_paid' => true,
         ]);
 
         $this->actingAs($customer)->get('/admin/dashboard')->assertStatus(403);

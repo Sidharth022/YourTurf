@@ -16,6 +16,9 @@ class BookingPayment extends Model
         'gateway_payment_id',
         'gateway_signature',
         'amount',
+        'convenience_fee',
+        'platform_commission',
+        'owner_earning',
         'method',
         'gateway_method',
         'payment_kind',
@@ -29,6 +32,9 @@ class BookingPayment extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'convenience_fee' => 'decimal:2',
+            'platform_commission' => 'decimal:2',
+            'owner_earning' => 'decimal:2',
             'paid_at' => 'datetime',
         ];
     }

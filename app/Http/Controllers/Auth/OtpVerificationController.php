@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmailOtp;
-use App\Models\Plan;
 use App\Models\User;
 use App\Services\OtpService;
 use App\Services\PaymentService;
@@ -70,27 +69,20 @@ class OtpVerificationController extends Controller
 
         activity_log('user.otp_verified', "Verified email OTP for {$user->email}", $user);
 
-        if ($user->isOwner() && $user->owner?->status === 'pending') {
+        if ($user->isOwner() && $user->owner) {
             $owner = $user->owner;
-            $hasPendingPayment = $owner->subscriptionPayments()->where('status', 'pending')->exists();
+            $signupFee = max(0.0, (float) setting('owner_signup_verification_fee', 49));
 
-            if (! $hasPendingPayment) {
-                $plan = $owner->pending_plan_id
-                    ? Plan::where('is_active', true)->find($owner->pending_plan_id)
-                    : Plan::where('is_active', true)->orderBy('sort_order')->first();
+            if ($signupFee > 0 && ($owner->status === 'pending' || ! $owner->verification_fee_paid)) {
+                $paymentService->initiateOwnerVerificationCheckout($owner, $signupFee);
 
-                if ($plan) {
-                    $paymentService->initiateOwnerRegistrationCheckout(
-                        $owner,
-                        $plan,
-                        $owner->pending_billing_cycle ?: 'monthly',
-                        (bool) $owner->pending_auto_renew
-                    );
-                }
+                return redirect()->route('owner.registration.checkout')
+                    ->with('success', 'Email verified! Complete the ₹' . number_format($signupFee, 0) . ' one-time verification payment to activate your Owner portal.');
             }
 
-            return redirect()->route('owner.registration.checkout')
-                ->with('success', 'Email verified! Complete your Owner plan payment to activate your portal.');
+            if ($owner->status === 'pending') {
+                $owner->update(['status' => 'active', 'verification_fee_paid' => true]);
+            }
         }
 
         return redirect()->intended(route($user->dashboardRoute()))

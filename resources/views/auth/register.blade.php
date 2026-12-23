@@ -2,25 +2,25 @@
 
 @section('title', 'Create Account')
 @section('hero_title', 'Launch your turf or book matches faster.')
-@section('hero_subtitle', 'Players join free. Turf owners activate online booking and venue tools in 3 quick steps.')
+@section('hero_subtitle', 'Zero monthly fees. Players book free and turf owners go live with a single transparent online booking commission.')
 
 @section('auth_width', '520px')
 
 @section('content')
     <div class="mb-3">
-        <h3 class="fw-semibold mb-1">Create account</h3>
+        <h3 class="fw-semibold mb-1">Create free account</h3>
         <p class="text-muted small mb-0">Select your account type to begin.</p>
     </div>
 
     @php
         $initialRole = old('account_type', request('account_type') === 'owner' ? 'owner' : 'customer');
-        $initialPlanId = old('plan_id', request('plan_id'));
-        $initialCycle = old('billing_cycle', in_array(request('billing_cycle'), ['monthly', 'yearly'], true) ? request('billing_cycle') : 'monthly');
+        $commissionRate = rtrim(rtrim(number_format((float) setting('platform_commission_percent', 4), 2, '.', ''), '0'), '.');
+        $signupFee = (float) setting('owner_signup_verification_fee', 49);
+        $signupFeeLabel = number_format($signupFee, 0);
     @endphp
 
     <form action="{{ route('register.store') }}" method="POST" id="registerForm">
         @csrf
-        <input type="hidden" name="billing_cycle" value="{{ $initialCycle }}">
 
         <!-- Role Toggle -->
         <div class="btn-group w-100 mb-3" role="group" aria-label="Account Type">
@@ -32,83 +32,37 @@
             <input type="radio" class="btn-check" name="account_type" id="typeOwner" value="owner" {{ $initialRole === 'owner' ? 'checked' : '' }}>
             <label class="btn btn-outline-primary fw-semibold" for="typeOwner">
                 <i class="bi bi-shop me-1"></i> Turf Owner
+                @if ($signupFee > 0)
+                    <span class="badge bg-dark ms-1">₹{{ $signupFeeLabel }} Verify</span>
+                @else
+                    <span class="badge bg-success ms-1">FREE ₹0</span>
+                @endif
             </label>
         </div>
 
-        <!-- Compact 3-Step Indicator (Owner Only) -->
+        <!-- Compact 2-Step Indicator (Owner Only) -->
         <div id="ownerStepperBar" class="d-none mb-3">
             <div class="d-flex justify-content-between align-items-center bg-light border rounded-3 px-3 py-2 small">
                 <span class="owner-step-dot fw-semibold" data-step-indicator="1">
-                    <span class="badge rounded-pill bg-success me-1">1</span>Plan
+                    <span class="badge rounded-pill bg-success me-1">1</span>Business Details
                 </span>
                 <span class="text-muted">&rsaquo;</span>
                 <span class="owner-step-dot text-muted fw-semibold" data-step-indicator="2">
-                    <span class="badge rounded-pill bg-secondary bg-opacity-25 text-dark me-1">2</span>Business
-                </span>
-                <span class="text-muted">&rsaquo;</span>
-                <span class="owner-step-dot text-muted fw-semibold" data-step-indicator="3">
-                    <span class="badge rounded-pill bg-secondary bg-opacity-25 text-dark me-1">3</span>Account
+                    <span class="badge rounded-pill bg-secondary bg-opacity-25 text-dark me-1">2</span>Owner Account
                 </span>
             </div>
         </div>
 
-        <!-- OWNER STEP 1: Select Plan -->
+        <!-- OWNER STEP 1: Business Info -->
         <div id="ownerStep1" class="d-none">
-            <label class="form-label small fw-semibold mb-2">Choose your plan</label>
-            <div class="d-grid gap-2 mb-3">
-                @foreach ($plans as $plan)
-                    @php
-                        $isChecked = $initialPlanId
-                            ? (int) $initialPlanId === $plan->id
-                            : $loop->first;
-                        $shortSummary = match ($plan->slug) {
-                            'starter-base' => 'Turf listing & slot bookings',
-                            'growth-services' => 'Bookings, services, forms & coupons',
-                            'pro-scale' => 'Full platform, CRM & analytics',
-                            default => \Illuminate\Support\Str::limit($plan->tagline, 36),
-                        };
-                    @endphp
-                    <label class="border rounded-3 px-3 py-2 bg-white cursor-pointer d-flex justify-content-between align-items-center gap-2">
-                        <div class="d-flex gap-2 align-items-center">
-                            <input
-                                type="radio"
-                                class="form-check-input mt-0 owner-plan-radio"
-                                name="plan_id"
-                                value="{{ $plan->id }}"
-                                data-plan-price="{{ (int) $plan->monthly_price }}"
-                                data-plan-name="{{ $plan->name }}"
-                                {{ $isChecked ? 'checked' : '' }}
-                            >
-                            <div>
-                                <div class="fw-semibold small">
-                                    {{ $plan->name }}
-                                    @if ($plan->is_popular)
-                                        <span class="badge bg-success bg-opacity-10 text-success ms-1">Popular</span>
-                                    @endif
-                                </div>
-                                <div class="text-muted" style="font-size: 0.75rem;">{{ $shortSummary }}</div>
-                            </div>
-                        </div>
-                        <span class="fw-bold text-success small text-nowrap">₹{{ number_format((float) $plan->monthly_price, 0) }}</span>
-                    </label>
-                @endforeach
+            <div class="alert alert-light border small py-2 mb-3">
+                <i class="bi bi-shield-check text-success me-1"></i>
+                @if ($signupFee > 0)
+                    <strong>₹{{ $signupFeeLabel }} one-time verification • ₹0/month:</strong> Anti-spam Razorpay check after email OTP. Single <strong>{{ $commissionRate }}% commission</strong> on online bookings.
+                @else
+                    <strong>Free forever to join (₹0):</strong> No monthly fee. Pay just <strong>{{ $commissionRate }}% commission</strong> on online bookings.
+                @endif
             </div>
-
-            <div class="form-check form-switch mb-3 p-2 ps-5 rounded-3 border bg-light small">
-                <input class="form-check-input" type="checkbox" name="auto_renew" value="1" id="registerAutoRenew" {{ old('auto_renew', '1') ? 'checked' : '' }}>
-                <label class="form-check-label fw-semibold" for="registerAutoRenew">
-                    Enable automatic renewal via Razorpay Subscription
-                    <div class="text-muted fw-normal" style="font-size: 0.74rem;">Seamless monthly/yearly auto-billing with email invoices. You can turn it off anytime.</div>
-                </label>
-            </div>
-
-            <button type="button" class="btn btn-primary w-100 py-2 fw-semibold" id="ownerNext1">
-                Continue <i class="bi bi-arrow-right ms-1"></i>
-            </button>
-        </div>
-
-        <!-- OWNER STEP 2: Business Info -->
-        <div id="ownerStep2" class="d-none">
             <div class="mb-2">
                 <label for="business_name" class="form-label small fw-semibold">Turf / Business Name *</label>
                 <input type="text" id="business_name" name="business_name" value="{{ old('business_name') }}" class="form-control" placeholder="e.g. GreenField Sports Arena">
@@ -127,15 +81,12 @@
                 ])
             </div>
 
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-secondary px-3" id="ownerBack2">Back</button>
-                <button type="button" class="btn btn-primary flex-grow-1 py-2 fw-semibold" id="ownerNext2">
-                    Continue <i class="bi bi-arrow-right ms-1"></i>
-                </button>
-            </div>
+            <button type="button" class="btn btn-primary w-100 py-2 fw-semibold" id="ownerNext1">
+                Continue <i class="bi bi-arrow-right ms-1"></i>
+            </button>
         </div>
 
-        <!-- STEP 3 (OR CUSTOMER ACCOUNT FORM): Account Details -->
+        <!-- STEP 2 (OR CUSTOMER ACCOUNT FORM): Account Details -->
         <div id="accountStepPanel">
             <div class="row g-2 mb-3">
                 <div class="col-12">
@@ -164,11 +115,17 @@
             </div>
 
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-secondary px-3 d-none" id="ownerBack3">Back</button>
+                <button type="button" class="btn btn-outline-secondary px-3 d-none" id="ownerBack2">Back</button>
                 <button type="submit" id="registerSubmitBtn" class="btn btn-primary flex-grow-1 py-2 fw-semibold">
                     Create Free Account
                 </button>
             </div>
+            <p class="small text-muted text-center mt-2 mb-0">
+                By creating an account, you agree to our
+                <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener" class="text-success">Terms</a>,
+                <a href="{{ route('legal.privacy') }}" target="_blank" rel="noopener" class="text-success">Privacy Policy</a> and
+                <a href="{{ route('legal.refund') }}" target="_blank" rel="noopener" class="text-success">Refund &amp; Return Policy</a>.
+            </p>
         </div>
     </form>
 
@@ -180,17 +137,16 @@
 
 @push('scripts')
 @php
-    $initialOwnerStep = ($errors->has('business_name') || $errors->has('city') || $errors->has('state'))
+    $initialOwnerStep = ($errors->hasAny(['name', 'email', 'phone', 'password']) && ! $errors->hasAny(['business_name', 'city', 'state']))
         ? 2
-        : ($errors->hasAny(['name', 'email', 'phone', 'password']) ? 3 : 1);
+        : 1;
 @endphp
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const stepperBar = document.getElementById('ownerStepperBar');
         const step1El = document.getElementById('ownerStep1');
-        const step2El = document.getElementById('ownerStep2');
         const accountPanel = document.getElementById('accountStepPanel');
-        const back3Btn = document.getElementById('ownerBack3');
+        const back2Btn = document.getElementById('ownerBack2');
         const businessInput = document.getElementById('business_name');
         const submitBtn = document.getElementById('registerSubmitBtn');
         const registerForm = document.getElementById('registerForm');
@@ -229,14 +185,13 @@
             const role = document.querySelector('input[name="account_type"]:checked')?.value || 'customer';
             const isOwner = role === 'owner';
 
-            if (businessInput) businessInput.required = isOwner && ownerStep === 2;
+            if (businessInput) businessInput.required = isOwner && ownerStep === 1;
 
             if (!isOwner) {
                 stepperBar.classList.add('d-none');
                 step1El.classList.add('d-none');
-                step2El.classList.add('d-none');
                 accountPanel.classList.remove('d-none');
-                back3Btn.classList.add('d-none');
+                back2Btn.classList.add('d-none');
                 setAccountRequired(true);
                 submitBtn.textContent = 'Create Free Account';
                 return;
@@ -244,39 +199,23 @@
 
             stepperBar.classList.remove('d-none');
             step1El.classList.toggle('d-none', ownerStep !== 1);
-            step2El.classList.toggle('d-none', ownerStep !== 2);
-            accountPanel.classList.toggle('d-none', ownerStep !== 3);
-            back3Btn.classList.toggle('d-none', ownerStep !== 3);
-            setAccountRequired(ownerStep === 3);
-
-            const chosenPlan = document.querySelector('.owner-plan-radio:checked');
-            const price = chosenPlan ? chosenPlan.getAttribute('data-plan-price') : '499';
-            const name = chosenPlan ? chosenPlan.getAttribute('data-plan-name') : 'Starter Base';
-            submitBtn.textContent = `Pay ₹${price} & Register (${name})`;
+            accountPanel.classList.toggle('d-none', ownerStep !== 2);
+            back2Btn.classList.toggle('d-none', ownerStep !== 2);
+            setAccountRequired(ownerStep === 2);
+            submitBtn.textContent = @json($signupFee > 0 ? ('Create Account & Pay ₹' . $signupFeeLabel . ' Verification') : 'Create Free Owner Account');
 
             updateStepIndicators();
         }
 
         registerForm?.addEventListener('submit', (e) => {
             const role = document.querySelector('input[name="account_type"]:checked')?.value || 'customer';
-            if (role === 'owner' && ownerStep < 3) {
+            if (role === 'owner' && ownerStep < 2) {
                 e.preventDefault();
-                if (ownerStep === 1) document.getElementById('ownerNext1')?.click();
-                else if (ownerStep === 2) document.getElementById('ownerNext2')?.click();
+                document.getElementById('ownerNext1')?.click();
             }
         });
 
         document.getElementById('ownerNext1')?.addEventListener('click', () => {
-            ownerStep = 2;
-            renderForm();
-        });
-
-        document.getElementById('ownerBack2')?.addEventListener('click', () => {
-            ownerStep = 1;
-            renderForm();
-        });
-
-        document.getElementById('ownerNext2')?.addEventListener('click', () => {
             if (businessInput && !businessInput.value.trim()) {
                 businessInput.focus();
                 if (typeof window.showToast === 'function') {
@@ -284,12 +223,12 @@
                 }
                 return;
             }
-            ownerStep = 3;
+            ownerStep = 2;
             renderForm();
         });
 
-        document.getElementById('ownerBack3')?.addEventListener('click', () => {
-            ownerStep = 2;
+        back2Btn?.addEventListener('click', () => {
+            ownerStep = 1;
             renderForm();
         });
 
@@ -298,10 +237,6 @@
                 ownerStep = 1;
                 renderForm();
             });
-        });
-
-        document.querySelectorAll('.owner-plan-radio').forEach((r) => {
-            r.addEventListener('change', renderForm);
         });
 
         renderForm();

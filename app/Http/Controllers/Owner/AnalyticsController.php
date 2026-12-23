@@ -62,8 +62,8 @@ class AnalyticsController extends Controller
             'active_coupons' => $coupons->filter(fn ($c) => $c->computedStatus() === 'active')->count(),
             'coupon_redemptions' => (int) $coupons->sum('used_count'),
             'staff_attendance_rate' => $attendanceTotal > 0 ? round(($attendancePresent / $attendanceTotal) * 100, 1) : 100.0,
-            'messages_sent' => CommunicationLog::where('owner_id', $owner->id)->count(),
-            'submissions_count' => $owner->formSubmissions()->count(),
+            'messages_sent' => CommunicationLog::where('owner_id', $owner->id)->where('channel', 'email')->count(),
+            'enquiries_count' => $owner->inquiries()->count(),
             'total_bookings' => $activeBookings->count(),
             'booking_revenue' => (float) $activeBookings->sum('paid_amount'),
             'booking_hours' => round(((int) $activeBookings->sum('duration_minutes')) / 60, 1),
@@ -107,6 +107,12 @@ class AnalyticsController extends Controller
                     $turf->base_rate_30min,
                     $turf->peak_rate_30min,
                 ]);
+            }
+
+            if (! feature_enabled('leads')) {
+                fclose($handle);
+
+                return;
             }
 
             fputcsv($handle, []);

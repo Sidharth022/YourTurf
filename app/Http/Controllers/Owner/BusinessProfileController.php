@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Owner\UpdateBusinessProfileRequest;
+use App\Services\OwnerVerificationService;
 use App\Traits\HandlesOwnerContext;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
@@ -21,10 +23,17 @@ class BusinessProfileController extends Controller
         return view('owner.profile.edit', compact('owner', 'plan'));
     }
 
-    public function update(UpdateBusinessProfileRequest $request): RedirectResponse
+    public function update(UpdateBusinessProfileRequest $request, OwnerVerificationService $verificationService): RedirectResponse
     {
         $owner = $this->owner();
         $validated = $request->validated();
+
+        $oldPhone = $verificationService->normalizePhone($owner->phone);
+        $newPhone = $verificationService->normalizePhone($validated['phone']);
+
+        if ($newPhone !== $oldPhone) {
+            $verificationService->assertPhoneAvailableForFreeOwner($newPhone, $owner->id);
+        }
 
         $data = [
             'business_name' => $validated['business_name'],
@@ -38,6 +47,11 @@ class BusinessProfileController extends Controller
             'bio' => $validated['bio'] ?? null,
         ];
 
+        if ($newPhone !== $oldPhone) {
+            $data['phone_verified_at'] = null;
+            $data['phone_otp_code'] = null;
+        }
+
         if ($request->hasFile('logo')) {
             if ($owner->logo) {
                 Storage::disk('public')->delete($owner->logo);
@@ -49,5 +63,36 @@ class BusinessProfileController extends Controller
         activity_log('owner.profile_updated', 'Updated business profile for ' . $owner->business_name, $owner);
 
         return redirect()->route('owner.profile.edit')->with('success', 'Business profile updated successfully.');
+    }
+
+    public function sendPhoneOtp(Request $request, OwnerVerificationService $verificationService): RedirectResponse
+    {
+        $owner = $this->owner()->load('user');
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'min:10', 'max:20'],
+        ]);
+
+        $issued = $verificationService->sendPhoneOtp($owner, $validated['phone']);
+
+        $previewMsg = ! empty($issued['otp'])
+            ? "Mobile OTP issued for {$issued['phone']}: {$issued['otp']} (Test/Local preview)."
+            : "A 6-digit verification code has been dispatched to {$issued['phone']}.";
+
+        return redirect()->route('owner.profile.edit')->with('info', $previewMsg);
+    }
+
+    public function verifyPhoneOtp(Request $request, OwnerVerificationService $verificationService): RedirectResponse
+    {
+        $owner = $this->owner();
+        $validated = $request->validate([
+            'otp' => ['required', 'digits:6'],
+        ]);
+
+        if (! $verificationService->verifyPhoneOtp($owner, $validated['otp'])) {
+            return back()->withErrors(['otp' => 'Invalid or expired 6-digit mobile verification code.']);
+        }
+
+        return redirect()->route('owner.profile.edit')
+            ->with('success', 'Mobile number verified! Eligible turfs submitted on your account now publish automatically.');
     }
 }

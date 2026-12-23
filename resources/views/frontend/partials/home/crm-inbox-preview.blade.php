@@ -2,7 +2,7 @@
     <div class="yt-mock-chrome">
         <div class="yt-mock-dots"><span></span><span></span><span></span></div>
         <div class="yt-mock-url">Owner Enquiries &amp; Leads Workspace</div>
-        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">Pro Scale CRM</span>
+        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Included CRM</span>
     </div>
     <div class="yt-mock-body">
         <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
@@ -33,7 +33,7 @@
                 </div>
                 <div class="yt-mini-card">
                     <div class="fw-semibold small text-dark">Morning Cricket Academy</div>
-                    <div class="text-muted" style="font-size: 0.76rem;">Custom Form Submission</div>
+                    <div class="text-muted" style="font-size: 0.76rem;">Venue Contact Form Enquiry</div>
                     <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center" style="font-size: 0.75rem;">
                         <span class="text-muted">Monthly Slots</span>
                         <span class="badge bg-light text-dark border">Notes Saved</span>
@@ -60,7 +60,7 @@
         <div class="bg-light border rounded-3 p-3 small d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="text-muted">
                 <i class="bi bi-envelope-paper text-success me-1"></i>
-                All visitor contact messages also save to your <strong>Turf Enquiries</strong> inbox on every plan.
+                All visitor contact messages save to your <strong>Turf Enquiries</strong> &amp; <strong>Leads CRM</strong> pipeline automatically.
             </span>
             <span class="fw-semibold text-dark">Zero Lost Enquiries</span>
         </div>

@@ -41,26 +41,31 @@
             @if ($user->owner)
                 <div class="card mb-4">
                     <div class="card-header d-flex justify-content-between align-items-center">
-                        <span>Owner Subscription History</span>
-                        <a href="{{ route('admin.subscriptions.index') }}" class="btn btn-outline-primary btn-sm">Manage Subscriptions</a>
+                        <span>Owner Workspace &amp; Payout Status</span>
+                        <a href="{{ route('admin.payouts.index') }}" class="btn btn-outline-primary btn-sm">View Payouts</a>
                     </div>
-                    <div class="table-responsive">
-                        <table class="table table-turfsaas mb-0 align-middle">
-                            <thead><tr><th>Plan</th><th>Cycle</th><th>Status</th><th>Paid</th><th>Valid Until</th></tr></thead>
-                            <tbody>
-                                @forelse ($user->owner->subscriptions as $sub)
-                                    <tr>
-                                        <td class="fw-semibold">{{ $sub->plan?->name ?? '—' }}</td>
-                                        <td>{{ ucfirst($sub->billing_cycle) }}</td>
-                                        <td><span class="badge {{ $sub->status === 'active' ? 'badge-active' : 'badge-pending' }}">{{ ucfirst(str_replace('_', ' ', $sub->status)) }}</span></td>
-                                        <td>{{ format_currency($sub->amount_paid) }}</td>
-                                        <td class="small">{{ $sub->ends_at?->format('d M Y') ?? '—' }}</td>
-                                    </tr>
-                                @empty
-                                    <tr><td colspan="5" class="text-center text-muted py-3">No subscriptions yet.</td></tr>
-                                @endforelse
-                            </tbody>
-                        </table>
+                    <div class="card-body small">
+                        <div class="row g-3">
+                            <div class="col-md-3 col-6">
+                                <div class="text-muted">Registered Turfs</div>
+                                <div class="fw-bold fs-5">{{ $user->owner->turfs()->count() }}</div>
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <div class="text-muted">Total Bookings</div>
+                                <div class="fw-bold fs-5">{{ $user->owner->bookings()->count() }}</div>
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <div class="text-muted">Available Wallet</div>
+                                <div class="fw-bold fs-5 text-success">{{ format_currency($user->owner->availableBalance()) }}</div>
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <div class="text-muted">Verification &amp; KYC</div>
+                                <span class="badge {{ $user->owner->phone_verified_at ? 'badge-active' : 'badge-pending' }}">
+                                    {{ $user->owner->phone_verified_at ? 'Mobile Verified' : 'Mobile Unverified' }}
+                                </span>
+                                <span class="badge bg-light text-dark border mt-1">{{ ucfirst($user->owner->kyc_status ?: 'unverified') }}</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
             @endif

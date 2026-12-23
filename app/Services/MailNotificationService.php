@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Jobs\SendBookingWhatsappJob;
 use App\Jobs\SendTransactionalMailJob;
 use App\Mail\BookingLifecycleMail;
 use App\Mail\SubscriptionLifecycleMail;
@@ -43,10 +42,6 @@ class MailNotificationService
     {
         try {
             SendTransactionalMailJob::dispatch('booking', $booking->id, $eventType);
-
-            if ($booking->owner_id && in_array($eventType, ['confirmed', 'cancelled'], true)) {
-                SendBookingWhatsappJob::dispatch($booking->id, $eventType);
-            }
 
             return true;
         } catch (Throwable $e) {

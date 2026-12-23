@@ -44,8 +44,8 @@ class BookingEngineTest extends TestCase
             PlanSeeder::class,
         ]);
 
-        // Test on entry Starter ₹200 plan to verify booking features are never paywalled behind Pro
-        $starterPlan = Plan::where('slug', 'starter-base')->firstOrFail();
+        // Test on Growth Services plan (0% convenience fee) to verify booking features are never paywalled behind Pro
+        $growthPlan = Plan::where('slug', 'growth-services')->firstOrFail();
 
         $this->ownerUser = User::create([
             'name' => 'Rajesh Owner',
@@ -65,14 +65,15 @@ class BookingEngineTest extends TestCase
             'city' => 'Ahmedabad',
             'state' => 'Gujarat',
             'status' => 'active',
+            'verification_fee_paid' => true,
         ]);
 
         Subscription::create([
             'owner_id' => $this->owner->id,
-            'plan_id' => $starterPlan->id,
+            'plan_id' => $growthPlan->id,
             'billing_cycle' => 'monthly',
             'status' => 'active',
-            'amount_paid' => 200,
+            'amount_paid' => 999,
             'starts_at' => now()->subDay(),
             'ends_at' => now()->addMonth(),
         ]);

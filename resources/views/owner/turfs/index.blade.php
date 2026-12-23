@@ -9,19 +9,13 @@
             <h1 class="h3 mb-0">
                 My Registered Turfs
                 <span class="badge bg-success bg-opacity-10 text-success fs-6 ms-1">
-                    {{ $turfCount }} / {{ $plan ? $plan->formatLimit($plan->max_turfs) : '0' }} Used
+                    {{ $turfCount }} Registered
                 </span>
             </h1>
         </div>
-        @if ($turfQuotaReached)
-            <a href="{{ route('owner.subscription.index') }}" class="btn btn-warning btn-sm">
-                <i class="bi bi-arrow-up-circle me-1"></i>Quota Full — Upgrade Plan
-            </a>
-        @else
-            <a href="{{ route('owner.turfs.wizard.create') }}" class="btn btn-primary btn-sm">
-                <i class="bi bi-magic me-1"></i>Add New Turf (6-Step Wizard)
-            </a>
-        @endif
+        <a href="{{ route('owner.turfs.wizard.create') }}" class="btn btn-primary btn-sm">
+            <i class="bi bi-magic me-1"></i>Add New Turf (6-Step Wizard)
+        </a>
     </div>
 
     <!-- Search & Filters -->

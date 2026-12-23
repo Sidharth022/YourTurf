@@ -28,6 +28,7 @@ class Turf extends Model
         'state',
         'pincode',
         'map_link',
+        'location_fingerprint',
         'ground_type',
         'capacity',
         'sports',
@@ -59,6 +60,7 @@ class Turf extends Model
         'wizard_step',
         'is_draft',
         'status',
+        'auto_approved',
         'rejection_reason',
         'featured_image',
         'banner_title',
@@ -92,6 +94,7 @@ class Turf extends Model
             'online_payment_enabled' => 'boolean',
             'offline_payment_enabled' => 'boolean',
             'is_draft' => 'boolean',
+            'auto_approved' => 'boolean',
             'gallery_images' => 'array',
             'social_links' => 'array',
         ];
@@ -225,7 +228,22 @@ class Turf extends Model
 
     public function onArrivalMinPercent(): int
     {
-        return max(0, min(100, (int) ($this->on_arrival_min_percent ?? 0)));
+        $turfPct = max(0, min(100, (int) ($this->on_arrival_min_percent ?? 0)));
+        $platformFloor = (int) setting('min_on_arrival_percent', 0);
+
+        return max($turfPct, max(0, min(100, $platformFloor)));
+    }
+
+    public static function makeLocationFingerprint(?string $city, ?string $address): ?string
+    {
+        $cleanCity = strtolower(preg_replace('/[^a-z0-9]/', '', (string) $city));
+        $cleanAddress = strtolower(preg_replace('/[^a-z0-9]/', '', (string) $address));
+
+        if ($cleanCity === '' || strlen($cleanAddress) < 6) {
+            return null;
+        }
+
+        return substr($cleanCity . '|' . $cleanAddress, 0, 250);
     }
 
     public function inquiries(): HasMany
@@ -483,20 +501,11 @@ class Turf extends Model
     public function scopePublishedForPublic($query)
     {
         return $query->where('status', 'approved')
-            ->whereHas('owner', function ($oq) {
-                $oq->where('status', 'active')
-                    ->whereHas('subscriptions', function ($sq) {
-                        $sq->whereIn('status', ['active', 'trialing'])
-                            ->where(fn ($e) => $e->whereNull('ends_at')->orWhere('ends_at', '>', now()))
-                            ->where(fn ($t) => $t->where('status', '!=', 'trialing')->orWhereNull('trial_ends_at')->orWhere('trial_ends_at', '>', now()));
-                    });
-            });
+            ->whereHas('owner', fn ($oq) => $oq->where('status', 'active'));
     }
 
     public function hasActiveOwnerPlan(): bool
     {
-        return $this->owner !== null
-            && $this->owner->status === 'active'
-            && $this->owner->activeSubscription() !== null;
+        return $this->owner !== null && $this->owner->status === 'active';
     }
 }

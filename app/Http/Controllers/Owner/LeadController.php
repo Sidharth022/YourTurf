@@ -8,13 +8,23 @@ use App\Models\Lead;
 use App\Models\LeadNote;
 use App\Traits\HandlesOwnerContext;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
-class LeadController extends Controller
+class LeadController extends Controller implements HasMiddleware
 {
     use HandlesOwnerContext;
+
+    /**
+     * Hidden at launch: switch on with FEATURE_LEADS=true (config/features.php).
+     */
+    public static function middleware(): array
+    {
+        return [new Middleware("feature:leads")];
+    }
 
     public function index(Request $request): View
     {

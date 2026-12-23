@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\Plan;
 use App\Models\SubscriptionPayment;
 use App\Services\PaymentService;
 use Illuminate\Http\RedirectResponse;
@@ -13,81 +12,45 @@ use Illuminate\View\View;
 
 class RegistrationPaymentController extends Controller
 {
-    public function show(Request $request, PaymentService $paymentService): View|RedirectResponse
+    public function show(PaymentService $paymentService): View|RedirectResponse
     {
         $user = Auth::user();
-        $owner = $user?->owner;
+        $owner = $user?->owner()->first();
+        if ($user) {
+            $user->setRelation('owner', $owner);
+        }
 
         if (! $owner) {
             return redirect()->route('login');
         }
 
-        if ($owner->status === 'active' && $owner->activeSubscription()) {
+        $signupFee = max(0.0, (float) setting('owner_signup_verification_fee', 49));
+
+        if ($owner->status === 'active' && ($signupFee <= 0 || $owner->verification_fee_paid)) {
             return redirect()->route('owner.dashboard');
         }
 
-        $plans = Plan::where('is_active', true)->orderBy('sort_order')->orderBy('monthly_price')->get();
-        $pendingPayment = SubscriptionPayment::with(['plan', 'subscription'])
-            ->where('owner_id', $owner->id)
-            ->where('status', 'pending')
-            ->latest('id')
-            ->first();
+        if ($signupFee <= 0) {
+            $owner->update(['status' => 'active', 'verification_fee_paid' => true]);
 
-        // Allow owner to switch plan, cycle, or auto-renew mode before paying
-        if ($request->filled('plan_id') || $request->has('auto_renew') || $request->filled('billing_cycle')) {
-            $chosenPlan = $request->filled('plan_id')
-                ? Plan::where('is_active', true)->find($request->integer('plan_id'))
-                : ($pendingPayment?->plan ?? $plans->first());
-            $cycle = in_array($request->string('billing_cycle')->toString(), ['monthly', 'yearly'], true)
-                ? $request->string('billing_cycle')->toString()
-                : ($pendingPayment?->subscription?->billing_cycle ?? 'monthly');
-            $wantAutoRenew = $request->has('auto_renew')
-                ? $request->boolean('auto_renew')
-                : (bool) ($pendingPayment?->subscription?->auto_renew ?? false);
-
-            $needsRefresh = $chosenPlan && (
-                ! $pendingPayment
-                || (int) $pendingPayment->plan_id !== (int) $chosenPlan->id
-                || ($pendingPayment->subscription?->billing_cycle ?? 'monthly') !== $cycle
-                || (bool) ($pendingPayment->subscription?->auto_renew ?? false) !== $wantAutoRenew
-            );
-
-            if ($needsRefresh) {
-                if ($pendingPayment) {
-                    $pendingPayment->update(['status' => 'failed', 'failure_reason' => 'Switched plan or billing mode before payment']);
-                    $pendingPayment->subscription?->update(['status' => 'cancelled', 'auto_renew' => false]);
-                }
-                $pendingPayment = $paymentService->initiateOwnerRegistrationCheckout($owner, $chosenPlan, $cycle, $wantAutoRenew);
-            }
+            return redirect()->route('owner.dashboard')
+                ->with('success', 'Your Turf Owner portal is active!');
         }
 
-        if (! $pendingPayment && $plans->isNotEmpty()) {
-            $chosenPlan = $owner->pending_plan_id
-                ? ($plans->firstWhere('id', $owner->pending_plan_id) ?? $plans->first())
-                : $plans->first();
-
-            $pendingPayment = $paymentService->initiateOwnerRegistrationCheckout(
-                $owner,
-                $chosenPlan,
-                $owner->pending_billing_cycle ?: 'monthly',
-                (bool) $owner->pending_auto_renew
-            );
-        }
-
-        if ($pendingPayment) {
-            $pendingPayment = $paymentService->refreshPendingSubscriptionOrder($pendingPayment);
-        }
-
+        $pendingPayment = $paymentService->initiateOwnerVerificationCheckout($owner, $signupFee);
         $gateway = $paymentService->getGateway();
         $hasRazorpayCheckout = $paymentService->isLiveCheckoutConfigured($gateway);
 
-        return view('auth.owner-checkout', compact('owner', 'plans', 'pendingPayment', 'gateway', 'hasRazorpayCheckout'));
+        return view('auth.owner-checkout', compact('owner', 'pendingPayment', 'gateway', 'hasRazorpayCheckout'));
     }
 
     public function process(Request $request, PaymentService $paymentService): RedirectResponse
     {
         $user = Auth::user();
-        $owner = $user?->owner;
+        $owner = $user?->owner()->first();
+        if ($user) {
+            $user->setRelation('owner', $owner);
+        }
 
         if (! $owner) {
             return redirect()->route('login');
@@ -190,6 +153,11 @@ class RegistrationPaymentController extends Controller
             $validated['razorpay_payment_id'] ?? null,
             $validated['razorpay_signature'] ?? null
         );
+
+        $owner->refresh();
+        if ($user) {
+            $user->setRelation('owner', $owner);
+        }
 
         return redirect()->route('owner.dashboard')
             ->with('success', 'Payment successful (' . format_currency($payment->total_amount) . ')! Your Turf Owner portal is now active.');

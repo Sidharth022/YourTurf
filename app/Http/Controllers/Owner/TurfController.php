@@ -107,11 +107,6 @@ class TurfController extends Controller
         $this->authorizeOwnerRecord($turf);
         $owner = $this->owner();
 
-        if (plan_limit_reached('grounds', $owner->grounds()->count(), $owner)) {
-            return redirect()->route('owner.subscription.index')
-                ->with('warning', 'Ground limit reached on your current plan. Upgrade to add more grounds.');
-        }
-
         $validated = $request->validated();
         $slug = $this->generateUniqueSlug(Ground::class, $validated['name'], $owner->id, null, true);
 
@@ -200,12 +195,15 @@ class TurfController extends Controller
     public function updatePaymentRules(Request $request, Turf $turf): RedirectResponse
     {
         $this->authorizeOwnerRecord($turf);
+        $minFloor = max(0, min(100, (int) setting('min_on_arrival_percent', 0)));
 
         $validated = $request->validate([
             'advance_percent' => ['required', 'integer', 'min:0', 'max:100'],
-            'on_arrival_min_percent' => ['required', 'integer', 'min:0', 'max:100'],
+            'on_arrival_min_percent' => ['required', 'integer', "min:{$minFloor}", 'max:100'],
             'online_payment_enabled' => ['nullable', 'boolean'],
             'offline_payment_enabled' => ['nullable', 'boolean'],
+        ], [
+            'on_arrival_min_percent.min' => "Platform policy requires at least {$minFloor}% online deposit on Pay-at-Turf bookings to protect commission settlements.",
         ]);
 
         $onlineEnabled = $request->has('online_payment_enabled') ? $request->boolean('online_payment_enabled') : true;

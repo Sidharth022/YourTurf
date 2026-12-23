@@ -3,16 +3,19 @@
 namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Frontend\StoreTurfEnquiryRequest;
 use App\Models\Lead;
 use App\Models\PaymentGatewaySetting;
-use App\Models\Plan;
 use App\Models\Turf;
 use App\Models\TurfInquiry;
+use App\Notifications\NewTurfEnquiryNotification;
 use App\Services\LocationService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
+use Throwable;
 
 class HomeController extends Controller
 {
@@ -43,11 +46,10 @@ class HomeController extends Controller
             ? Auth::user()->favouriteTurfs()->pluck('turfs.id')->all()
             : [];
 
-        $plans = Plan::query()
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('monthly_price')
-            ->get();
+        $commissionPercent = (float) setting('platform_commission_percent', 4);
+        $conveniencePercent = (float) setting('convenience_fee_percent', 2.5);
+        $minConvenienceFee = (float) setting('min_convenience_fee', 25);
+        $minOnArrivalPercent = (int) setting('min_on_arrival_percent', 20);
 
         $razorpayEnabled = (bool) PaymentGatewaySetting::query()
             ->where('provider', 'razorpay')
@@ -57,7 +59,10 @@ class HomeController extends Controller
             'featuredTurfs',
             'cities',
             'favouriteIds',
-            'plans',
+            'commissionPercent',
+            'conveniencePercent',
+            'minConvenienceFee',
+            'minOnArrivalPercent',
             'razorpayEnabled'
         ));
     }
@@ -150,19 +155,14 @@ class HomeController extends Controller
         return view('frontend.turf-detail', compact('turf', 'isFavourite', 'slots', 'avgRating'));
     }
 
-    public function submitContact(Request $request, Turf $turf): RedirectResponse
+    public function submitContact(StoreTurfEnquiryRequest $request, Turf $turf): RedirectResponse|JsonResponse
     {
-        $turf->loadMissing('owner');
+        $turf->loadMissing('owner.user');
         $viewerOwnerId = current_owner()?->id;
         $isPubliclyActive = $turf->status === 'approved' && $turf->hasActiveOwnerPlan();
         abort_unless($isPubliclyActive || ($viewerOwnerId && (int) $turf->owner_id === $viewerOwnerId), 404);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:160'],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'message' => ['required', 'string', 'max:2000'],
-        ]);
+        $validated = $request->validated();
 
         $inquiry = TurfInquiry::create([
             'turf_id' => $turf->id,
@@ -174,7 +174,7 @@ class HomeController extends Controller
             'status' => 'new',
         ]);
 
-        if ($turf->owner && plan_allows('leads_enabled', $turf->owner)) {
+        if ($turf->owner && $turf->owner->status === 'active') {
             $primarySport = is_array($turf->sports) && ! empty($turf->sports[0])
                 ? (string) $turf->sports[0]
                 : 'Box Cricket';
@@ -199,9 +199,27 @@ class HomeController extends Controller
             $turf->owner_id
         );
 
+        // Owner panel bell + popup. Never let a notification failure lose the enquiry.
+        try {
+            $inquiry->setRelation('turf', $turf);
+            $turf->owner?->user?->notify(new NewTurfEnquiryNotification($inquiry));
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        $successMessage = 'Thank you! Your enquiry has been sent to '.$turf->name.'. The venue team will get back to you soon.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'title' => 'Enquiry sent',
+                'message' => $successMessage,
+            ], 201);
+        }
+
         return redirect()
             ->to(route('turfs.show', $turf) . '#contact')
-            ->with('contact_success', 'Thank you! Your enquiry has been sent to ' . $turf->name . '.')
+            ->with('contact_success', $successMessage)
             ->with('success', 'Enquiry submitted successfully!');
     }
 }

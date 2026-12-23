@@ -492,43 +492,58 @@
                             </div>
                         @endif
 
-                        @if ($errors->any())
-                            <div class="alert alert-danger small mb-4">
-                                <ul class="mb-0 ps-3">
-                                    @foreach ($errors->all() as $err)
-                                        <li>{{ $err }}</li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                        @endif
-
-                        <form method="POST" action="{{ route('turfs.contact', $turf) }}">
+                        <form method="POST" action="{{ route('turfs.contact', $turf) }}" class="yt-enquiry-form"
+                              data-ajax-form data-swal-button-class="btn btn-turf-primary px-4">
                             @csrf
+                            <div class="alert small mb-3 {{ $errors->any() ? 'alert-danger' : 'd-none' }}" data-form-status role="alert" aria-live="polite">
+                                @if ($errors->any())
+                                    <i class="bi bi-exclamation-triangle-fill me-2"></i>Please correct the highlighted fields and try again.
+                                @endif
+                            </div>
+
+                            {{-- Honeypot: hidden from people, ignored by validation, rejected by the server if filled. --}}
+                            <div class="yt-hp-wrap" aria-hidden="true">
+                                <label for="contactWebsite">Leave this field empty</label>
+                                <input type="text" id="contactWebsite" name="website" class="yt-hp" tabindex="-1" autocomplete="off">
+                            </div>
+
                             <div class="row g-3">
                                 <div class="col-md-6">
                                     <label for="contactName" class="form-label small fw-semibold">Full Name <span class="text-danger">*</span></label>
                                     <input type="text" id="contactName" name="name" class="form-control @error('name') is-invalid @enderror"
-                                           value="{{ old('name', auth()->user()?->name) }}" placeholder="e.g. Rohan Patel" required>
+                                           value="{{ old('name', auth()->user()?->name) }}" placeholder="e.g. Rohan Patel"
+                                           autocomplete="name" minlength="2" maxlength="120" required>
+                                    @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                 </div>
                                 <div class="col-md-6">
-                                    <label for="contactPhone" class="form-label small fw-semibold">Phone / WhatsApp</label>
-                                    <input type="text" id="contactPhone" name="phone" class="form-control @error('phone') is-invalid @enderror"
-                                           value="{{ old('phone', auth()->user()?->phone) }}" placeholder="+91 98765 43210">
+                                    <label for="contactPhone" class="form-label small fw-semibold">Phone / WhatsApp <span class="text-muted fw-normal">(optional)</span></label>
+                                    <input type="tel" id="contactPhone" name="phone" class="form-control @error('phone') is-invalid @enderror"
+                                           value="{{ old('phone', auth()->user()?->phone) }}" placeholder="+91 98765 43210"
+                                           autocomplete="tel" inputmode="tel" maxlength="20">
+                                    @error('phone')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                 </div>
                                 <div class="col-12">
                                     <label for="contactEmail" class="form-label small fw-semibold">Email Address <span class="text-danger">*</span></label>
                                     <input type="email" id="contactEmail" name="email" class="form-control @error('email') is-invalid @enderror"
-                                           value="{{ old('email', auth()->user()?->email) }}" placeholder="player@example.com" required>
+                                           value="{{ old('email', auth()->user()?->email) }}" placeholder="player@example.com"
+                                           autocomplete="email" maxlength="160" required>
+                                    @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                 </div>
                                 <div class="col-12">
-                                    <label for="contactMessage" class="form-label small fw-semibold">Message / Requirements <span class="text-danger">*</span></label>
+                                    <div class="d-flex justify-content-between align-items-baseline">
+                                        <label for="contactMessage" class="form-label small fw-semibold">Message / Requirements <span class="text-danger">*</span></label>
+                                        <small class="text-muted" data-char-count-for="contactMessage"></small>
+                                    </div>
                                     <textarea id="contactMessage" name="message" rows="4" class="form-control @error('message') is-invalid @enderror"
-                                              placeholder="Tell us about your preferred match date, hours, tournament size, or equipment needs..." required>{{ old('message') }}</textarea>
+                                              placeholder="Tell us about your preferred match date, hours, tournament size, or equipment needs..."
+                                              minlength="10" maxlength="2000" required>{{ old('message') }}</textarea>
+                                    @error('message')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                 </div>
                                 <div class="col-12 pt-1">
                                     <button type="submit" class="btn btn-turf-primary w-100 py-2">
                                         <i class="bi bi-send me-2"></i>Submit Enquiry
                                     </button>
+                                    <p class="small text-muted text-center mt-2 mb-0">We only share your details with {{ $turf->name }}.</p>
                                 </div>
                             </div>
                         </form>
@@ -627,6 +642,10 @@
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <div class="text-center mt-4 pt-3 border-top small text-muted">
+                Powered by <a href="{{ route('register', ['account_type' => 'owner']) }}" class="fw-semibold text-decoration-none" style="color: var(--turf-primary-text, var(--turf-primary));">YourTurf</a> &bull; Launch your turf booking website free
             </div>
         </div>
     </section>

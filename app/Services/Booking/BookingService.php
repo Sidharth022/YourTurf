@@ -18,6 +18,7 @@ use App\Models\TurfSlotBlock;
 use App\Models\User;
 use App\Services\MailNotificationService;
 use App\Services\PaymentService;
+use App\Services\WalletService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -29,9 +30,11 @@ class BookingService
     public function __construct(
         protected SlotAvailabilityService $availability,
         protected PaymentService $paymentService,
-        protected ?MailNotificationService $mails = null
+        protected ?MailNotificationService $mails = null,
+        protected ?WalletService $wallet = null
     ) {
         $this->mails ??= app(MailNotificationService::class);
+        $this->wallet ??= app(WalletService::class);
     }
 
     /**
@@ -150,9 +153,9 @@ class BookingService
 
             if (! $isManual) {
                 $owner = $lockedTurf->owner;
-                if (! $owner || $owner->status !== 'active' || ! $owner->activeSubscription()) {
+                if (! $owner || $owner->status !== 'active') {
                     throw ValidationException::withMessages([
-                        'booking_date' => 'This venue is temporarily unavailable for online reservations (plan renewal pending).',
+                        'booking_date' => 'This venue is temporarily unavailable for online reservations.',
                     ]);
                 }
             }
@@ -407,12 +410,12 @@ class BookingService
             $slotsSubtotal = (float) $booking->slots_subtotal;
             $grossSubtotal = round($slotsSubtotal + $addonsTotal, 2);
 
-            // Apply optional owner promo coupon
+            // Apply optional owner promo coupon (ignored while the coupons module is switched off)
             $coupon = null;
             $couponCode = null;
             $discountAmount = 0.0;
 
-            if (! empty($data['coupon_code'])) {
+            if (feature_enabled('coupons') && ! empty($data['coupon_code'])) {
                 $code = strtoupper(trim((string) $data['coupon_code']));
                 $candidate = Coupon::query()
                     ->where('owner_id', $booking->owner_id)
@@ -562,12 +565,15 @@ class BookingService
         $bookingModel = $context['booking'];
         /** @var Turf $turf */
         $turf = $context['turf'];
-        $chargeAmount = (float) $context['chargeAmount'];
+        $turfChargeAmount = (float) $context['chargeAmount'];
         $isAdvance = (bool) $context['isAdvance'];
         $orderNote = (string) $context['orderNote'];
 
+        $split = $this->wallet->calculateOnlineSplit($turf, (float) $bookingModel->total_amount, $turfChargeAmount);
+        $gatewayChargeAmount = $split['total_gateway_charge'];
+
         // Step 2: Execute external Razorpay HTTP call OUTSIDE DB row locks
-        $order = $this->paymentService->createOrder($chargeAmount, $bookingModel->booking_reference, [
+        $order = $this->paymentService->createOrder($gatewayChargeAmount, $bookingModel->booking_reference, [
             'booking_id' => $bookingModel->id,
             'booking_reference' => $bookingModel->booking_reference,
             'turf_id' => $turf->id,
@@ -576,7 +582,7 @@ class BookingService
         ]);
 
         // Step 3: Fast DB write to store pending gateway order
-        DB::transaction(function () use ($bookingModel, $order, $chargeAmount, $method, $isAdvance, $orderNote): void {
+        DB::transaction(function () use ($bookingModel, $order, $gatewayChargeAmount, $split, $method, $isAdvance, $orderNote): void {
             BookingPayment::where('booking_id', $bookingModel->id)
                 ->where('status', 'pending')
                 ->whereNotNull('gateway_order_id')
@@ -588,7 +594,10 @@ class BookingService
                 'user_id' => $bookingModel->user_id,
                 'payment_reference' => $this->nextPaymentReference(),
                 'gateway_order_id' => $order['order_id'],
-                'amount' => $chargeAmount,
+                'amount' => $gatewayChargeAmount,
+                'convenience_fee' => $split['convenience_fee'],
+                'platform_commission' => $split['platform_commission'],
+                'owner_earning' => $split['owner_earning'],
                 'method' => in_array($method, ['razorpay_upi', 'razorpay_card', 'razorpay_netbanking'], true) ? $method : 'razorpay_upi',
                 'payment_kind' => $isAdvance ? 'advance' : 'full',
                 'status' => 'pending',
@@ -602,7 +611,9 @@ class BookingService
             'key_id' => $order['key_id'],
             'amount_paise' => $order['amount_paise'],
             'currency' => $order['currency'],
-            'charge_amount' => $chargeAmount,
+            'charge_amount' => $gatewayChargeAmount,
+            'turf_amount' => $turfChargeAmount,
+            'convenience_fee' => $split['convenience_fee'],
             'name' => $turf->name,
             'description' => "Booking {$bookingModel->booking_reference} ({$bookingModel->durationLabel()})",
             'prefill' => [
@@ -827,6 +838,9 @@ class BookingService
                     $storedOption = $isAdvance ? 'online_advance' : 'online_full';
                 }
 
+                $split = $this->wallet->calculateOnlineSplit($turf, $total, $chargeAmount);
+                $expectedGatewayCharge = $split['total_gateway_charge'];
+
                 if ($this->paymentService->isLiveCheckoutConfigured()) {
                     if (empty($razorpayOrderId) || empty($razorpayPaymentId) || empty($razorpaySignature)) {
                         throw ValidationException::withMessages([
@@ -841,7 +855,7 @@ class BookingService
                         ->lockForUpdate()
                         ->first();
 
-                    if (! $pendingPayment || abs((float) $pendingPayment->amount - $chargeAmount) >= 0.01) {
+                    if (! $pendingPayment || abs((float) $pendingPayment->amount - $expectedGatewayCharge) >= 0.01) {
                         throw ValidationException::withMessages([
                             'payment' => 'Payment order mismatch detected. Please initiate checkout again.',
                         ]);
@@ -867,6 +881,9 @@ class BookingService
                     $pendingPayment->update([
                         'gateway_payment_id' => $razorpayPaymentId,
                         'gateway_signature' => $razorpaySignature,
+                        'convenience_fee' => $pendingPayment->convenience_fee ?: $split['convenience_fee'],
+                        'platform_commission' => $pendingPayment->platform_commission ?: $split['platform_commission'],
+                        'owner_earning' => $pendingPayment->owner_earning ?: $split['owner_earning'],
                         'method' => $resolvedMethod,
                         'gateway_method' => $rzpData['method'] ?? null,
                         'status' => 'paid',
@@ -877,7 +894,7 @@ class BookingService
                 } else {
                     $this->paymentService->assertCheckoutConfiguredOrThrow();
 
-                    $order = $this->paymentService->createOrder($chargeAmount, $booking->booking_reference, [
+                    $order = $this->paymentService->createOrder($expectedGatewayCharge, $booking->booking_reference, [
                         'booking_id' => $booking->id,
                         'turf_id' => $turf->id,
                     ]);
@@ -890,7 +907,10 @@ class BookingService
                         'gateway_order_id' => $order['order_id'],
                         'gateway_payment_id' => $razorpayPaymentId ?: ('pay_' . Str::upper(Str::random(12))),
                         'gateway_signature' => $razorpaySignature,
-                        'amount' => $chargeAmount,
+                        'amount' => $expectedGatewayCharge,
+                        'convenience_fee' => $split['convenience_fee'],
+                        'platform_commission' => $split['platform_commission'],
+                        'owner_earning' => $split['owner_earning'],
                         'method' => $method,
                         'payment_kind' => $isAdvance ? 'advance' : 'full',
                         'status' => 'paid',
@@ -906,6 +926,10 @@ class BookingService
                     'payment_status' => $balance > 0 ? 'partially_paid' : 'paid',
                     'paid_amount' => $chargeAmount,
                     'balance_amount' => $balance,
+                    'convenience_fee' => $split['convenience_fee'],
+                    'commission_percent' => $split['commission_percent'],
+                    'platform_commission' => $split['platform_commission'],
+                    'owner_earning' => $split['owner_earning'],
                     'status' => $turf->auto_confirm ? 'confirmed' : 'pending',
                     'confirmed_at' => $turf->auto_confirm ? now() : null,
                     'hold_expires_at' => null,
@@ -936,6 +960,11 @@ class BookingService
                 'payment' => "Your hold had expired and those slots were just booked by another player. An automatic Razorpay refund ({$refund->refund_reference}) of ₹" . number_format((float) $refund->amount, 2) . ' has been initiated.',
             ]);
         }
+
+        $finalized->payments
+            ->where('status', 'paid')
+            ->filter(fn (BookingPayment $p) => ! str_starts_with((string) $p->method, 'offline_'))
+            ->each(fn (BookingPayment $p) => $this->wallet->creditBookingPayment($finalized, $p));
 
         $this->mails->sendBookingLifecycle($finalized, $finalized->status === 'confirmed' ? 'confirmed' : 'pending');
 
@@ -1031,8 +1060,8 @@ class BookingService
                 $booking->refresh();
             }
 
-            $chargeAmount = (float) $lockedPay->amount;
-            $balance = max(0, round((float) $booking->total_amount - $chargeAmount, 2));
+            $turfPortion = max(0.0, round((float) $lockedPay->amount - (float) $lockedPay->convenience_fee, 2));
+            $balance = max(0, round((float) $booking->total_amount - $turfPortion, 2));
             $isAdvance = $lockedPay->payment_kind === 'advance' && $balance > 0;
 
             $lockedPay->update([
@@ -1048,7 +1077,7 @@ class BookingService
             $booking->update([
                 'payment_option' => $isAdvance ? 'online_advance' : 'online_full',
                 'payment_status' => $balance > 0 ? 'partially_paid' : 'paid',
-                'paid_amount' => $chargeAmount,
+                'paid_amount' => $turfPortion,
                 'balance_amount' => $balance,
                 'status' => ($turf && $turf->auto_confirm) ? 'confirmed' : 'pending',
                 'confirmed_at' => ($turf && $turf->auto_confirm) ? ($booking->confirmed_at ?: now()) : $booking->confirmed_at,
@@ -1075,6 +1104,11 @@ class BookingService
         }
 
         if ($webhookBooked) {
+            $webhookBooked->payments
+                ->where('status', 'paid')
+                ->filter(fn (BookingPayment $p) => ! str_starts_with((string) $p->method, 'offline_'))
+                ->each(fn (BookingPayment $p) => $this->wallet->creditBookingPayment($webhookBooked, $p));
+
             $this->mails->sendBookingLifecycle($webhookBooked, $webhookBooked->status === 'confirmed' ? 'confirmed' : 'pending');
         }
 
@@ -1248,6 +1282,7 @@ class BookingService
 
                 if ($gwResult['ok']) {
                     $pay->update(['status' => 'refunded']);
+                    $this->wallet->reverseBookingRefund($cancelled, $refundRow->fresh());
                 } else {
                     $allSucceeded = false;
                 }
@@ -1314,6 +1349,9 @@ class BookingService
 
         if ($res['ok']) {
             $refund->bookingPayment?->update(['status' => 'refunded']);
+            if ($booking) {
+                $this->wallet->reverseBookingRefund($booking, $refund->fresh());
+            }
             if ($booking && $booking->status === 'cancelled') {
                 $stillPending = BookingRefund::where('booking_id', $booking->id)->whereIn('status', ['pending', 'failed'])->exists();
                 if (! $stillPending) {
@@ -1426,6 +1464,7 @@ class BookingService
 
         if ($res['ok'] && $payment && $payment->status === 'paid') {
             $payment->update(['status' => 'refunded']);
+            $this->wallet->reverseBookingRefund($booking, $refund->fresh());
         }
 
         activity_log(

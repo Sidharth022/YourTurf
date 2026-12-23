@@ -21,6 +21,16 @@ if (! function_exists('setting')) {
     }
 }
 
+if (! function_exists('feature_enabled')) {
+    /**
+     * Whether an optional owner-panel module (see config/features.php) is switched on.
+     */
+    function feature_enabled(string $feature): bool
+    {
+        return (bool) config('features.' . $feature, false);
+    }
+}
+
 if (! function_exists('current_owner')) {
     /**
      * Get the currently authenticated Owner tenant profile, if any.

@@ -9,6 +9,7 @@ use App\Models\TurfAddon;
 use App\Services\Booking\BookingService;
 use App\Services\Booking\SlotAvailabilityService;
 use App\Services\PaymentService;
+use App\Services\WalletService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -204,7 +205,7 @@ class BookingFlowController extends Controller
     /**
      * Step 4: Payment Breakdown & Method Selection.
      */
-    public function payment(Booking $booking, PaymentService $paymentService): View|RedirectResponse
+    public function payment(Booking $booking, PaymentService $paymentService, WalletService $walletService): View|RedirectResponse
     {
         $this->authorizeCustomerBooking($booking);
         $this->availability->releaseExpiredHolds($booking->turf_id);
@@ -238,6 +239,12 @@ class BookingFlowController extends Controller
         $hasRazorpayCheckout = $paymentService->isLiveCheckoutConfigured($gateway)
             && ($turf->online_payment_enabled || ($turf->offline_payment_enabled && $onArrivalMinPct > 0));
 
+        $fullSplit = $walletService->calculateOnlineSplit($turf, (float) $booking->total_amount, (float) $booking->total_amount);
+        $advanceSplit = $walletService->calculateOnlineSplit($turf, (float) $booking->total_amount, $advanceAmount);
+        $arrivalSplit = $onArrivalMinPct > 0
+            ? $walletService->calculateOnlineSplit($turf, (float) $booking->total_amount, $onArrivalDepositAmount)
+            : ['convenience_fee' => 0.0, 'total_gateway_charge' => 0.0];
+
         return view('booking.step4-payment', compact(
             'booking',
             'turf',
@@ -247,6 +254,9 @@ class BookingFlowController extends Controller
             'onArrivalMinPct',
             'onArrivalDepositAmount',
             'onArrivalBalanceAmount',
+            'fullSplit',
+            'advanceSplit',
+            'arrivalSplit',
             'gateway',
             'hasRazorpayCheckout'
         ));

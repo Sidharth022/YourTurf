@@ -17,7 +17,7 @@
                 <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#general" type="button">General &amp; Brand</button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#contact" type="button">Contact</button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#regional" type="button">Regional &amp; Tax</button></li>
-                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#pricing" type="button">Registration &amp; Module Pricing</button></li>
+                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#pricing" type="button">Commission &amp; Booking Fees</button></li>
             </ul>
 
             <div class="tab-content" style="max-width: 780px;">
@@ -77,7 +77,7 @@
                     <hr>
                     <div class="form-check form-switch mb-3">
                         <input class="form-check-input" type="checkbox" name="gst_enabled" value="1" id="gstEnabled" {{ old('gst_enabled', ($settings['gst_enabled'] ?? '0') === '1') ? 'checked' : '' }}>
-                        <label class="form-check-label small fw-semibold" for="gstEnabled">Enable GST on Owner Subscription Invoices</label>
+                        <label class="form-check-label small fw-semibold" for="gstEnabled">Include GST Details on Invoices</label>
                     </div>
                     <div class="row g-3">
                         <div class="col-md-6">
@@ -94,24 +94,33 @@
                 <div class="tab-pane fade" id="pricing">
                     <div class="alert alert-light border small mb-3">
                         <i class="bi bi-info-circle text-success me-1"></i>
-                        Standard Pricing Model: Customer signup is <strong>₹0 (Free)</strong>, Turf Owner base registration is <strong>₹499</strong>, Services module add-on is <strong>+₹500</strong>, and Analytics &amp; Leads add-on is <strong>+₹1,000</strong>.
+                        Single-Commission Model: Customer signups are <strong>₹0 (Free)</strong> and monthly subscriptions are disabled (₹0/month). Configure the one-time Turf Owner anti-spam verification fee (₹49 default), single online commission, player convenience fee, and minimum pay-at-turf deposit floor below.
                     </div>
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Customer Registration Fee (₹) *</label>
-                            <input type="number" step="0.01" name="customer_registration_fee" value="{{ old('customer_registration_fee', $settings['customer_registration_fee'] ?? 0) }}" class="form-control" required>
+                            <label class="form-label small fw-semibold">Owner Signup Verification Fee (₹) *</label>
+                            <input type="number" step="1" min="0" max="5000" name="owner_signup_verification_fee" value="{{ old('owner_signup_verification_fee', $settings['owner_signup_verification_fee'] ?? 49) }}" class="form-control" required>
+                            <div class="form-text">One-time anti-spam verification charge collected on Turf Owner signup via Razorpay (default ₹49; set 0 for free owner signup).</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Owner Registration Base Fee (₹) *</label>
-                            <input type="number" step="0.01" name="owner_registration_fee" value="{{ old('owner_registration_fee', $settings['owner_registration_fee'] ?? 200) }}" class="form-control" required>
+                            <label class="form-label small fw-semibold">Platform Commission on Online Bookings (%) *</label>
+                            <input type="number" step="0.01" min="0" max="50" name="platform_commission_percent" value="{{ old('platform_commission_percent', $settings['platform_commission_percent'] ?? 4) }}" class="form-control" required>
+                            <div class="form-text">Single commission deducted before crediting Owner Wallet (default 4%).</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Services Module Price (₹) *</label>
-                            <input type="number" step="0.01" name="services_module_price" value="{{ old('services_module_price', $settings['services_module_price'] ?? 100) }}" class="form-control" required>
+                            <label class="form-label small fw-semibold">Player Convenience Fee (%) *</label>
+                            <input type="number" step="0.01" min="0" max="20" name="convenience_fee_percent" value="{{ old('convenience_fee_percent', $settings['convenience_fee_percent'] ?? 2.5) }}" class="form-control" required>
+                            <div class="form-text">Online checkout gateway service fee (default 2.5%).</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Analytics &amp; Leads Module Price (₹) *</label>
-                            <input type="number" step="0.01" name="analytics_leads_module_price" value="{{ old('analytics_leads_module_price', $settings['analytics_leads_module_price'] ?? 300) }}" class="form-control" required>
+                            <label class="form-label small fw-semibold">Minimum Convenience Fee (₹) *</label>
+                            <input type="number" step="0.01" min="0" max="500" name="min_convenience_fee" value="{{ old('min_convenience_fee', $settings['min_convenience_fee'] ?? 25) }}" class="form-control" required>
+                            <div class="form-text">Minimum gateway service fee per online transaction when &gt; 0 (default ₹25).</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Min On-Arrival Deposit Floor (%) *</label>
+                            <input type="number" step="1" min="0" max="100" name="min_on_arrival_percent" value="{{ old('min_on_arrival_percent', $settings['min_on_arrival_percent'] ?? 0) }}" class="form-control" required>
+                            <div class="form-text">Platform-wide minimum online token deposit required when Pay at Turf is selected (0 lets owners set their own % per turf).</div>
                         </div>
                     </div>
                 </div>

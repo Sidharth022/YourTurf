@@ -7,6 +7,7 @@
     <meta name="yt-locations-states-url" content="{{ route('locations.states') }}">
     <meta name="yt-locations-cities-url" content="{{ route('locations.cities') }}">
     <title>@yield('title', 'Authentication') - {{ setting('site_name', 'YourTurf') }}</title>
+    @include('partials.favicon')
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,7 +36,7 @@
 
             <div class="auth-quote">
                 <h2>@yield('hero_title', 'Precision operations for modern turf venues.')</h2>
-                <p>@yield('hero_subtitle', 'Players join free to explore turfs, save favourites and share reviews. Venue owners unlock scheduling and CRM tools from ₹499/mo.')</p>
+                <p>@yield('hero_subtitle', 'Players join free to explore turfs, save favourites and share reviews. Venue owners launch free (4% per online booking) or step down to 0% on Pro.')</p>
 
                 <ul class="auth-points">
                     <li><i class="bi bi-check-lg"></i><span>Real-time slot booking with 24-hour scheduling</span></li>

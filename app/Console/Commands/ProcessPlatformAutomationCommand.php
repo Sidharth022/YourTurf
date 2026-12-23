@@ -4,22 +4,23 @@ namespace App\Console\Commands;
 
 use App\Models\Booking;
 use App\Models\BookingRefund;
-use App\Models\Subscription;
 use App\Services\Booking\BookingService;
 use App\Services\Booking\SlotAvailabilityService;
 use App\Services\MailNotificationService;
+use App\Services\WalletService;
 use Illuminate\Console\Command;
 
 class ProcessPlatformAutomationCommand extends Command
 {
     protected $signature = 'app:process-automation';
 
-    protected $description = 'Release expired holds, complete past bookings, expire lapsed subscriptions, retry failed refunds, and dispatch reminders';
+    protected $description = 'Release expired holds, complete past bookings, retry failed refunds, release T+2 wallet funds, and dispatch reminders';
 
     public function handle(
         SlotAvailabilityService $availability,
         MailNotificationService $mails,
-        BookingService $bookingService
+        BookingService $bookingService,
+        WalletService $walletService
     ): int {
         // 1. Release expired booking payment holds
         $releasedHolds = $availability->releaseExpiredHolds();
@@ -31,39 +32,7 @@ class ProcessPlatformAutomationCommand extends Command
             ->where('ends_at', '<=', now())
             ->update(['status' => 'completed']);
 
-        // 3. Expire active/trialing subscriptions past ends_at
-        $expiredSubs = Subscription::query()
-            ->whereIn('status', ['active', 'trialing'])
-            ->whereNotNull('ends_at')
-            ->where('ends_at', '<=', now())
-            ->update(['status' => 'expired']);
-
-        // 4. Send subscription expiry/renewal reminder emails (within next 3 days)
-        $subReminders = 0;
-        Subscription::with(['owner.user', 'plan'])
-            ->whereIn('status', ['active', 'trialing'])
-            ->whereNull('expiry_reminder_sent_at')
-            ->whereNotNull('ends_at')
-            ->whereBetween('ends_at', [now(), now()->addDays(3)])
-            ->get()
-            ->each(function (Subscription $sub) use (&$subReminders, $mails): void {
-                if (! $sub->owner) {
-                    return;
-                }
-
-                $sent = $mails->deliverSubscriptionEmailNow(
-                    $sub->owner,
-                    $sub,
-                    null,
-                    'expiring_soon'
-                );
-                if ($sent) {
-                    $sub->update(['expiry_reminder_sent_at' => now()]);
-                    $subReminders++;
-                }
-            });
-
-        // 5. Send upcoming match reminders (within next 2 hours)
+        // 3. Send upcoming match reminders (within next 2 hours)
         $bookingReminders = 0;
         Booking::with(['turf', 'ground', 'user', 'owner'])
             ->where('status', 'confirmed')
@@ -92,7 +61,10 @@ class ProcessPlatformAutomationCommand extends Command
                 }
             });
 
-        $this->info("Automation run: holds={$releasedHolds}, completed_bookings={$completedBookings}, expired_subs={$expiredSubs}, sub_reminders={$subReminders}, booking_reminders={$bookingReminders}, retried_refunds={$retriedRefunds}");
+        // 7. Release matured Owner Wallet credits (24h post-match + T+2 settlement)
+        $walletReleases = $walletService->releaseMaturedCredits();
+
+        $this->info("Automation run: holds={$releasedHolds}, completed_bookings={$completedBookings}, booking_reminders={$bookingReminders}, retried_refunds={$retriedRefunds}, wallet_releases={$walletReleases}");
 
         return self::SUCCESS;
     }

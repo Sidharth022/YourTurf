@@ -7,10 +7,11 @@
     <meta name="yt-locations-states-url" content="{{ route('locations.states') }}">
     <meta name="yt-locations-cities-url" content="{{ route('locations.cities') }}">
     <title>@yield('title', setting('site_name', 'YourTurf')) - Sports Venue Platform</title>
+    @include('partials.favicon')
     @stack('meta')
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,500;0,600;0,700;0,800;1,800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css" rel="stylesheet">
     <link href="{{ asset('assets/css/style.css') }}" rel="stylesheet">
     @stack('styles')
@@ -37,6 +38,9 @@
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{{ route('home') }}#pricing">Pricing</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('home') }}#contact">Contact</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('turfs.*') ? 'active fw-semibold text-dark' : '' }}" href="{{ route('turfs.index') }}">Explore Turfs</a>
@@ -80,17 +84,29 @@
             <div class="d-flex gap-3">
                 <a href="{{ route('home') }}" class="text-muted">Overview</a>
                 <a href="{{ route('turfs.index') }}" class="text-muted">Venues</a>
+                <a href="{{ route('home') }}#contact" class="text-muted">Contact</a>
                 <a href="{{ route('login') }}" class="text-muted">Sign In</a>
                 <a href="{{ route('register') }}" class="text-muted">Register</a>
             </div>
         </div>
+        <div class="container mt-3 pt-3 border-top d-flex flex-wrap justify-content-between gap-2 small text-muted">
+            <span>&copy; {{ date('Y') }} {{ setting('company_name', 'SaimanTech') }}. All rights reserved.</span>
+            <nav class="yt-policy-links" aria-label="Legal">
+                <a href="{{ route('legal.terms') }}">Terms &amp; Conditions</a>
+                <a href="{{ route('legal.privacy') }}">Privacy Policy</a>
+                <a href="{{ route('legal.refund') }}">Refund &amp; Return Policy</a>
+            </nav>
+        </div>
     </footer>
 
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jquery-validation@1.21.0/dist/jquery.validate.min.js" integrity="sha384-INLNT6YPpjCRFM2xpOexEE3T4i2mIigf+Kr19b7a59RFtrVBZQzZWXkGuiMA/q1r" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="{{ asset('assets/js/main.js') }}"></script>
     <script src="{{ asset('assets/js/location-picker.js') }}"></script>
+    <script src="{{ asset('assets/js/ajax-forms.js') }}"></script>
     @stack('scripts')
 </body>
 </html>

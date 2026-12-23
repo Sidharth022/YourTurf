@@ -8,12 +8,22 @@ use App\Models\StaffAttendance;
 use App\Models\StaffMember;
 use App\Traits\HandlesOwnerContext;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-class StaffController extends Controller
+class StaffController extends Controller implements HasMiddleware
 {
     use HandlesOwnerContext;
+
+    /**
+     * Hidden at launch: switch on with FEATURE_STAFF=true (config/features.php).
+     */
+    public static function middleware(): array
+    {
+        return [new Middleware("feature:staff")];
+    }
 
     public function index(Request $request): View
     {
@@ -38,7 +48,7 @@ class StaffController extends Controller
 
         $staff = $query->paginate(12)->withQueryString();
         $staffCount = $owner->staffMembers()->count();
-        $staffQuotaReached = plan_limit_reached('staff', $staffCount, $owner);
+        $staffQuotaReached = false;
 
         $recentAttendances = StaffAttendance::where('owner_id', $owner->id)
             ->with('staffMember')
@@ -62,11 +72,6 @@ class StaffController extends Controller
     public function store(SaveStaffRequest $request): RedirectResponse
     {
         $owner = $this->owner();
-
-        if (plan_limit_reached('staff', $owner->staffMembers()->count(), $owner)) {
-            return redirect()->route('owner.subscription.index')
-                ->with('warning', 'Staff account quota reached on your current plan. Upgrade to add more staff.');
-        }
 
         $validated = $request->validated();
         $turfIds = array_map('intval', $validated['turf_ids'] ?? []);

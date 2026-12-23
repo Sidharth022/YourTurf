@@ -24,6 +24,7 @@ class SubscriptionPayment extends Model
         'currency',
         'payment_method',
         'payment_type',
+        'is_verification_fee',
         'status',
         'paid_at',
         'meta',
@@ -36,6 +37,7 @@ class SubscriptionPayment extends Model
             'amount' => 'decimal:2',
             'gst_amount' => 'decimal:2',
             'total_amount' => 'decimal:2',
+            'is_verification_fee' => 'boolean',
             'paid_at' => 'datetime',
             'meta' => 'array',
         ];

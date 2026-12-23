@@ -75,7 +75,7 @@
             @php
                 $isCurrent = $currentPlan && (int) $currentPlan->id === (int) $plan->id;
             @endphp
-            <div class="col-lg-4">
+            <div class="{{ $plans->count() >= 4 ? 'col-md-6 col-xl-3' : 'col-lg-4' }}">
                 <div class="card h-100 p-4 {{ $isCurrent ? 'border-success border-2 shadow' : '' }}">
                     <div class="d-flex justify-content-between align-items-start mb-2">
                         <div>
@@ -106,19 +106,25 @@
                         @csrf
                         <input type="hidden" name="plan_id" value="{{ $plan->id }}">
                         <input type="hidden" name="billing_cycle" value="monthly" class="billing-cycle-input">
-                        <div class="mb-2">
+                        <div class="mb-2 {{ $plan->is_free ? 'd-none' : '' }}">
                             <select name="payment_method" class="form-select form-select-sm">
                                 <option value="razorpay_upi">Razorpay UPI / AutoPay</option>
                                 <option value="razorpay_card">Debit / Credit Card</option>
                                 <option value="razorpay_netbanking">NetBanking (One-Time)</option>
                             </select>
                         </div>
-                        <div class="form-check form-switch mb-2 small">
-                            <input class="form-check-input auto-renew-checkbox" type="checkbox" name="auto_renew" value="1" id="autoRenewPlan{{ $plan->id }}" checked>
-                            <label class="form-check-label text-muted" for="autoRenewPlan{{ $plan->id }}">
-                                Auto-Renew via Razorpay Subscription
-                            </label>
-                        </div>
+                        @unless ($plan->is_free)
+                            <div class="form-check form-switch mb-2 small">
+                                <input class="form-check-input auto-renew-checkbox" type="checkbox" name="auto_renew" value="1" id="autoRenewPlan{{ $plan->id }}" checked>
+                                <label class="form-check-label text-muted" for="autoRenewPlan{{ $plan->id }}">
+                                    Auto-Renew via Razorpay Subscription
+                                </label>
+                            </div>
+                        @else
+                            <div class="small text-muted mb-2">
+                                {{ (float) $plan->commission_percent > 0 ? rtrim(rtrim(number_format((float) $plan->commission_percent, 2), '0'), '.') . '% commission per online booking' : '₹0/month commission plan' }}
+                            </div>
+                        @endunless
                         <button type="submit" class="btn {{ $isCurrent ? 'btn-outline-success' : 'btn-success' }} w-100 btn-sm">
                             {{ $isCurrent ? 'Renew ' . $plan->name : 'Switch / Upgrade to ' . $plan->name }}
                         </button>
@@ -233,6 +239,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 const orderPayload = await orderRes.json();
                 if (!orderRes.ok || !orderPayload.ok) {
                     throw new Error(orderPayload.message || 'Unable to start Razorpay checkout.');
+                }
+                if (orderPayload.activated && orderPayload.redirect_url) {
+                    window.location.href = orderPayload.redirect_url;
+                    return;
                 }
 
                 const options = {

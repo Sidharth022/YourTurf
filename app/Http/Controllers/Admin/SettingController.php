@@ -32,10 +32,11 @@ class SettingController extends Controller
             'timezone' => ['required', 'string', 'max:60'],
             'gst_number' => ['nullable', 'string', 'max:30'],
             'gst_percentage' => ['required', 'numeric', 'min:0', 'max:50'],
-            'customer_registration_fee' => ['required', 'numeric', 'min:0'],
-            'owner_registration_fee' => ['required', 'numeric', 'min:0'],
-            'services_module_price' => ['required', 'numeric', 'min:0'],
-            'analytics_leads_module_price' => ['required', 'numeric', 'min:0'],
+            'owner_signup_verification_fee' => ['required', 'numeric', 'min:0', 'max:5000'],
+            'platform_commission_percent' => ['required', 'numeric', 'min:0', 'max:50'],
+            'convenience_fee_percent' => ['required', 'numeric', 'min:0', 'max:20'],
+            'min_convenience_fee' => ['required', 'numeric', 'min:0', 'max:500'],
+            'min_on_arrival_percent' => ['required', 'integer', 'min:0', 'max:100'],
         ]);
 
         $groupMap = [
@@ -51,10 +52,11 @@ class SettingController extends Controller
             'timezone' => 'regional',
             'gst_number' => 'tax',
             'gst_percentage' => 'tax',
-            'customer_registration_fee' => 'pricing',
-            'owner_registration_fee' => 'pricing',
-            'services_module_price' => 'pricing',
-            'analytics_leads_module_price' => 'pricing',
+            'owner_signup_verification_fee' => 'pricing',
+            'platform_commission_percent' => 'pricing',
+            'convenience_fee_percent' => 'pricing',
+            'min_convenience_fee' => 'pricing',
+            'min_on_arrival_percent' => 'pricing',
         ];
 
         foreach ($validated as $key => $val) {
@@ -63,7 +65,7 @@ class SettingController extends Controller
 
         Setting::setValue('gst_enabled', $request->boolean('gst_enabled'), 'tax', 'boolean');
 
-        activity_log('admin.settings.updated', 'Updated platform settings and pricing rules');
+        activity_log('admin.settings.updated', 'Updated platform settings and commission rates');
 
         return back()->with('success', 'Platform settings updated successfully.');
     }

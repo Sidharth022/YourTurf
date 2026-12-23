@@ -3,15 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Coupon;
-use App\Models\CustomForm;
-use App\Models\FormSubmission;
 use App\Models\Ground;
 use App\Models\Lead;
 use App\Models\Owner;
-use App\Models\Plan;
 use App\Models\Service;
 use App\Models\StaffMember;
-use App\Models\SubscriptionPayment;
 use App\Models\Turf;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -28,65 +24,48 @@ class OwnerModuleTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // These tests cover the modules that are hidden at launch, so switch them on here.
+        config(["features.coupons" => true, "features.staff" => true, "features.leads" => true]);
         $this->seed(DatabaseSeeder::class);
         $this->growthUser = User::where('email', 'owner@turfsaas.test')->firstOrFail();
         $this->proUser = User::where('email', 'pro@turfsaas.test')->firstOrFail();
     }
 
-    public function test_owner_portal_pages_render_according_to_plan_tier(): void
+    public function test_owner_portal_pages_render_without_subscription_or_plan_paywalls(): void
     {
-        // Growth Services (₹300) sees Turfs, Services, Forms, Staff, Coupons, Communications, Subscription, Profile
-        $this->actingAs($this->growthUser)->get(route('owner.dashboard'))->assertStatus(200)->assertSee('GreenField Sports Arena');
-        $this->actingAs($this->growthUser)->get(route('owner.subscription.index'))->assertStatus(200)->assertSee('Growth Services');
+        // All active owners have full free access to Turfs, Services, Staff, Coupons, Leads, Analytics, Email Communications, Wallet, and Profile
+        $this->actingAs($this->growthUser)->get(route('owner.dashboard'))
+            ->assertStatus(200)
+            ->assertSee('GreenField Sports Arena')
+            ->assertDontSee('Upgrade / Billing')
+            ->assertDontSee('Dynamic Booking Form Builder')
+            ->assertDontSee('WhatsApp Cloud API');
         $this->actingAs($this->growthUser)->get(route('owner.turfs.index'))->assertStatus(200);
         $this->actingAs($this->growthUser)->get(route('owner.services.index'))->assertStatus(200);
-        $this->actingAs($this->growthUser)->get(route('owner.forms.index'))->assertStatus(200);
-        $this->actingAs($this->growthUser)->get(route('owner.forms.submissions'))->assertStatus(200);
         $this->actingAs($this->growthUser)->get(route('owner.staff.index'))->assertStatus(200);
         $this->actingAs($this->growthUser)->get(route('owner.coupons.index'))->assertStatus(200);
-        $this->actingAs($this->growthUser)->get(route('owner.communications.index'))->assertStatus(200);
+        $this->actingAs($this->growthUser)->get(route('owner.leads.index'))->assertStatus(200);
+        $this->actingAs($this->growthUser)->get(route('owner.analytics.index'))->assertStatus(200)->assertSee('Owner Analytics');
+        $this->actingAs($this->growthUser)->get(route('owner.communications.index'))->assertStatus(200)->assertDontSee('WhatsApp Cloud API');
+        $this->actingAs($this->growthUser)->get(route('owner.wallet.index'))->assertStatus(200);
         $this->actingAs($this->growthUser)->get(route('owner.profile.edit'))->assertStatus(200);
 
-        // Growth plan (₹300) redirects Pro-only modules (Leads & Analytics ₹600) to Subscription Upgrade
-        $this->actingAs($this->growthUser)->get(route('owner.leads.index'))->assertRedirect(route('owner.subscription.index'));
-        $this->actingAs($this->growthUser)->get(route('owner.analytics.index'))->assertRedirect(route('owner.subscription.index'));
-
-        // Pro Scale (₹600) can open Leads CRM and Analytics directly
         $this->actingAs($this->proUser)->get(route('owner.leads.index'))->assertStatus(200)->assertSee('TCS Mumbai Strikers');
-        $this->actingAs($this->proUser)->get(route('owner.analytics.index'))->assertStatus(200)->assertSee('Owner Analytics');
         $this->actingAs($this->proUser)->get(route('owner.analytics.export'))->assertStatus(200)->assertHeader('content-type', 'text/csv; charset=utf-8');
+
+        // Removed routes return 404
+        $this->actingAs($this->growthUser)->get('/owner/subscription')->assertStatus(404);
+        $this->actingAs($this->growthUser)->get('/owner/form-builder')->assertStatus(404);
+        $this->actingAs($this->growthUser)->get('/owner/form-submissions')->assertStatus(404);
     }
 
-    public function test_growth_owner_can_upgrade_to_pro_scale_and_view_receipt(): void
+    public function test_owner_wizard_saves_draft_submits_turf_and_adds_grounds_without_quota_caps(): void
     {
-        $proPlan = Plan::where('slug', 'pro-scale')->firstOrFail();
+        // Previously capped owners can freely create additional turfs without subscription upgrade gates
+        $this->actingAs($this->growthUser)->get(route('owner.turfs.wizard.create'))->assertOk();
 
-        $response = $this->actingAs($this->growthUser)->post(route('owner.subscription.checkout'), [
-            'plan_id' => $proPlan->id,
-            'billing_cycle' => 'monthly',
-            'payment_method' => 'razorpay_upi',
-        ]);
-
-        $response->assertRedirect(route('owner.subscription.index'));
-        $owner = $this->growthUser->owner->fresh();
-
-        $this->assertTrue(plan_allows('leads_enabled', $owner));
-        $this->assertTrue(plan_allows('analytics_enabled', $owner));
-        $this->assertTrue(plan_allows('whatsapp_enabled', $owner));
-
-        $payment = SubscriptionPayment::where('owner_id', $owner->id)->latest('id')->firstOrFail();
-        $this->assertSame(1999.0, (float) $payment->total_amount);
-
-        $this->actingAs($this->growthUser)->get(route('owner.subscription.receipt', $payment))->assertStatus(200)->assertSee($payment->invoice_number);
-        $this->actingAs($this->growthUser)->get(route('owner.leads.index'))->assertStatus(200);
-    }
-
-    public function test_owner_wizard_saves_draft_submits_turf_and_enforces_turf_and_ground_quotas(): void
-    {
-        // Growth owner already has 2 seeded turfs (limit 2): creating a 3rd redirects to upgrade
-        $this->actingAs($this->growthUser)->get(route('owner.turfs.wizard.create'))->assertRedirect(route('owner.subscription.index'));
-
-        // Pro owner has Unlimited turfs & grounds
+        // Owner can save a draft & resume to submit
         $wizardRes = $this->actingAs($this->proUser)->post(route('owner.turfs.wizard.save'), [
             'save_action' => 'draft',
             'wizard_step' => 3,
@@ -169,40 +148,6 @@ class OwnerModuleTest extends TestCase
         $this->assertSame('draft', $service->fresh()->status);
     }
 
-    public function test_dynamic_form_builder_and_submissions_workflow(): void
-    {
-        $form = $this->growthUser->owner->customForms()->firstOrFail();
-        $fields = [
-            ['id' => 'f1', 'type' => 'players', 'label' => 'Squad Size', 'placeholder' => '11', 'required' => true, 'options' => []],
-            ['id' => 'f2', 'type' => 'dropdown', 'label' => 'Ball Type', 'placeholder' => 'Select...', 'required' => false, 'options' => ['Tennis', 'Leather']],
-        ];
-
-        $this->actingAs($this->growthUser)->put(route('owner.forms.update', $form), [
-            'name' => 'Updated Match Checkout',
-            'turf_id' => $form->turf_id,
-            'fields_json' => json_encode($fields),
-            'is_active' => '1',
-        ])->assertRedirect();
-
-        $this->assertSame('Updated Match Checkout', $form->fresh()->name);
-        $this->assertCount(2, $form->fresh()->fields);
-
-        $this->actingAs($this->growthUser)->post(route('owner.forms.submissions.store', $form), [
-            'submitter_name' => 'Rohan Shah',
-            'submitter_email' => 'rohan@example.com',
-            'submitter_phone' => '9825099111',
-            'payload' => ['Squad Size' => 11, 'Ball Type' => 'Leather'],
-        ])->assertRedirect(route('owner.forms.submissions'));
-
-        $submission = FormSubmission::where('submitter_name', 'Rohan Shah')->firstOrFail();
-        $this->actingAs($this->growthUser)->patch(route('owner.forms.submissions.status', $submission), [
-            'status' => 'reviewed',
-            'notes' => 'Confirmed equipment ready.',
-        ])->assertRedirect();
-
-        $this->assertSame('reviewed', $submission->fresh()->status);
-    }
-
     public function test_staff_coupons_leads_communications_and_business_profile_work_end_to_end(): void
     {
         $owner = $this->proUser->owner;
@@ -254,7 +199,7 @@ class OwnerModuleTest extends TestCase
         $this->actingAs($this->proUser)->post(route('owner.leads.notes.store', $lead), ['note' => 'Booked weekend series.'])->assertRedirect();
         $this->assertSame('converted', $lead->fresh()->stage);
 
-        // Communications SMTP + WhatsApp
+        // Communications SMTP Email Alerts (WhatsApp integration hidden)
         $this->actingAs($this->proUser)->put(route('owner.communications.smtp'), [
             'email_provider' => 'Gmail SMTP',
             'smtp_host' => 'smtp.gmail.com',
@@ -264,9 +209,8 @@ class OwnerModuleTest extends TestCase
             'email_enabled' => '1',
         ])->assertRedirect();
         $this->actingAs($this->proUser)->post(route('owner.communications.test-email'), ['test_email' => 'alerts@apexturf.test'])->assertRedirect();
-        $this->actingAs($this->proUser)->post(route('owner.communications.test-whatsapp'), ['test_phone' => '9820055443'])->assertRedirect();
         $this->assertDatabaseHas('communication_logs', ['owner_id' => $owner->id, 'channel' => 'email']);
-        $this->assertDatabaseHas('communication_logs', ['owner_id' => $owner->id, 'channel' => 'whatsapp']);
+        $this->actingAs($this->proUser)->post('/owner/communications/test-whatsapp', ['test_phone' => '9820055443'])->assertStatus(404);
 
         // Business Profile
         $this->actingAs($this->proUser)->put(route('owner.profile.update'), [
@@ -284,13 +228,11 @@ class OwnerModuleTest extends TestCase
         $greenfieldTurf = Turf::where('owner_id', $this->growthUser->owner->id)->firstOrFail();
         $greenfieldService = Service::where('owner_id', $this->growthUser->owner->id)->firstOrFail();
         $greenfieldCoupon = Coupon::where('owner_id', $this->growthUser->owner->id)->firstOrFail();
-        $greenfieldPayment = SubscriptionPayment::where('owner_id', $this->growthUser->owner->id)->firstOrFail();
 
         $this->actingAs($this->proUser)->get(route('owner.turfs.show', $greenfieldTurf))->assertStatus(403);
         $this->actingAs($this->proUser)->delete(route('owner.turfs.destroy', $greenfieldTurf))->assertStatus(403);
         $this->actingAs($this->proUser)->patch(route('owner.services.toggle', $greenfieldService))->assertStatus(403);
         $this->actingAs($this->proUser)->patch(route('owner.coupons.toggle', $greenfieldCoupon))->assertStatus(403);
-        $this->actingAs($this->proUser)->get(route('owner.subscription.receipt', $greenfieldPayment))->assertStatus(403);
     }
 
     public function test_wizard_and_owner_scheduling_views_render_ordered_30min_time_pickers(): void

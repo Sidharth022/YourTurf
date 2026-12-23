@@ -566,9 +566,9 @@ class PaymentService
             $owner = $payment->owner;
 
             $startsAt = now();
-            $endsAt = $subscription && $subscription->billing_cycle === 'yearly'
-                ? now()->addYear()
-                : now()->addMonth();
+            $endsAt = ($plan && $plan->is_free)
+                ? null
+                : ($subscription && $subscription->billing_cycle === 'yearly' ? now()->addYear() : now()->addMonth());
 
             // Cancel any previous active/trialing/pending subscriptions in DB and capture Razorpay subscription IDs to cancel remotely
             if ($owner) {
@@ -613,13 +613,19 @@ class PaymentService
                 ]);
             }
 
-            if ($owner && $owner->status === 'pending') {
-                $owner->update([
-                    'status' => 'active',
+            if ($owner) {
+                $ownerUpdates = [
                     'pending_plan_id' => null,
                     'pending_billing_cycle' => null,
                     'pending_auto_renew' => false,
-                ]);
+                ];
+                if ($owner->status === 'pending') {
+                    $ownerUpdates['status'] = 'active';
+                }
+                if ($payment->is_verification_fee || (float) $payment->total_amount > 0) {
+                    $ownerUpdates['verification_fee_paid'] = true;
+                }
+                $owner->update($ownerUpdates);
             }
 
             activity_log(
@@ -697,13 +703,124 @@ class PaymentService
     }
 
     /**
+     * Create or return a pending one-time Owner Signup Verification Fee Razorpay order (no subscription plan).
+     */
+    public function initiateOwnerVerificationCheckout(Owner $owner, float $amount): SubscriptionPayment
+    {
+        $amount = max(1.0, round($amount, 2));
+
+        $existing = SubscriptionPayment::where('owner_id', $owner->id)
+            ->where('status', 'pending')
+            ->where('is_verification_fee', true)
+            ->latest('id')
+            ->first();
+
+        if ($existing && abs((float) $existing->total_amount - $amount) < 0.01) {
+            return $this->refreshPendingSubscriptionOrder($existing);
+        }
+
+        if ($existing) {
+            $existing->update([
+                'status' => 'failed',
+                'failure_reason' => 'Verification fee amount updated before payment',
+            ]);
+        }
+
+        $invoiceNumber = $this->nextInvoiceNumber();
+
+        $order = $this->createOrder($amount, $invoiceNumber, [
+            'owner_id' => $owner->id,
+            'type' => 'owner_signup_verification',
+            'invoice' => $invoiceNumber,
+        ]);
+
+        return SubscriptionPayment::create([
+            'owner_id' => $owner->id,
+            'subscription_id' => null,
+            'plan_id' => null,
+            'invoice_number' => $invoiceNumber,
+            'razorpay_order_id' => $order['order_id'],
+            'amount' => $amount,
+            'gst_amount' => 0.00,
+            'total_amount' => $amount,
+            'currency' => 'INR',
+            'payment_method' => 'razorpay_' . $order['mode'],
+            'payment_type' => 'registration',
+            'is_verification_fee' => true,
+            'status' => 'pending',
+            'meta' => [
+                'verification_fee' => $amount,
+                'model' => 'single_commission',
+            ],
+        ]);
+    }
+
+    /**
      * Create an initial pending subscription + Razorpay order/subscription for a newly registered Turf Owner.
      */
     public function initiateOwnerRegistrationCheckout(Owner $owner, Plan $plan, string $billingCycle = 'monthly', bool $autoRenew = false): SubscriptionPayment
     {
+        if ($plan->is_free) {
+            return $this->createPendingSubscriptionOrder($owner, $plan, $billingCycle, 'registration');
+        }
+
         return $autoRenew
             ? $this->createPendingAutoRenewSubscription($owner, $plan, $billingCycle, 'registration')
             : $this->createPendingSubscriptionOrder($owner, $plan, $billingCycle, 'registration');
+    }
+
+    /**
+     * Activate a ₹0 Free plan directly when no verification payment is required (idempotent).
+     */
+    public function activateFreePlanDirectly(Owner $owner, Plan $plan): Subscription
+    {
+        $priorAutoRenewSubIds = [];
+
+        $sub = DB::transaction(function () use ($owner, $plan, &$priorAutoRenewSubIds): Subscription {
+            $priorSubs = $owner->subscriptions()
+                ->whereIn('status', ['active', 'trialing', 'pending_payment'])
+                ->get();
+
+            foreach ($priorSubs as $priorSub) {
+                if ($priorSub->auto_renew && ! empty($priorSub->razorpay_subscription_id)) {
+                    $priorAutoRenewSubIds[] = (string) $priorSub->razorpay_subscription_id;
+                }
+
+                $priorSub->update([
+                    'status' => 'cancelled',
+                    'auto_renew' => false,
+                    'cancelled_at' => now(),
+                    'next_billing_at' => null,
+                ]);
+            }
+
+            $subscription = Subscription::create([
+                'owner_id' => $owner->id,
+                'plan_id' => $plan->id,
+                'billing_cycle' => 'monthly',
+                'auto_renew' => false,
+                'status' => 'active',
+                'amount_paid' => 0,
+                'starts_at' => now(),
+                'ends_at' => null,
+                'notes' => "Active on {$plan->name} (Commission model)",
+            ]);
+
+            $owner->update([
+                'status' => 'active',
+                'pending_plan_id' => null,
+                'pending_billing_cycle' => null,
+                'pending_auto_renew' => false,
+            ]);
+
+            return $subscription;
+        });
+
+        foreach (array_unique($priorAutoRenewSubIds) as $oldRzpSubId) {
+            $this->cancelRemoteRazorpaySubscriptionId($oldRzpSubId, false);
+        }
+
+        return $sub;
     }
 
     /**
@@ -715,6 +832,10 @@ class PaymentService
         $paymentType = ($currentSub && (int) $currentSub->plan_id === (int) $plan->id)
             ? 'renewal'
             : 'upgrade';
+
+        if ($plan->is_free) {
+            return $this->createPendingSubscriptionOrder($owner, $plan, $billingCycle, $paymentType);
+        }
 
         return $autoRenew
             ? $this->createPendingAutoRenewSubscription($owner, $plan, $billingCycle, $paymentType)
@@ -1189,29 +1310,37 @@ class PaymentService
         string $billingCycle,
         string $paymentType
     ): SubscriptionPayment {
-        $amount = $billingCycle === 'yearly' ? (float) $plan->yearly_price : (float) $plan->monthly_price;
-        $gstRate = (bool) setting('gst_enabled', false) ? (float) setting('gst_percentage', 18) : 0.0;
+        $verificationFee = $plan->is_free ? max(0.0, (float) ($plan->verification_fee ?? 0)) : 0.0;
+        $isVerificationPayment = $plan->is_free && $verificationFee > 0;
+
+        $amount = $isVerificationPayment
+            ? $verificationFee
+            : ($billingCycle === 'yearly' ? (float) $plan->yearly_price : (float) $plan->monthly_price);
+
+        $gstRate = (! $isVerificationPayment && (bool) setting('gst_enabled', false)) ? (float) setting('gst_percentage', 18) : 0.0;
         $gstAmount = round($amount * ($gstRate / 100), 2);
         $totalAmount = round($amount + $gstAmount, 2);
 
         $invoiceNumber = $this->nextInvoiceNumber();
 
         // Create external Razorpay order OUTSIDE any DB lock/transaction
-        $order = $this->createOrder($totalAmount, $invoiceNumber, [
+        $order = $this->createOrder(max(1.0, $totalAmount), $invoiceNumber, [
             'owner_id' => $owner->id,
             'plan' => $plan->slug,
-            'type' => $paymentType,
+            'type' => $isVerificationPayment ? 'verification' : $paymentType,
             'invoice' => $invoiceNumber,
         ]);
 
-        return DB::transaction(function () use ($owner, $plan, $billingCycle, $paymentType, $amount, $gstAmount, $totalAmount, $invoiceNumber, $order): SubscriptionPayment {
+        return DB::transaction(function () use ($owner, $plan, $billingCycle, $paymentType, $isVerificationPayment, $amount, $gstAmount, $totalAmount, $invoiceNumber, $order): SubscriptionPayment {
             $subscription = Subscription::create([
                 'owner_id' => $owner->id,
                 'plan_id' => $plan->id,
                 'billing_cycle' => $billingCycle,
                 'status' => 'pending_payment',
                 'amount_paid' => 0,
-                'notes' => ucfirst($paymentType) . ' to ' . $plan->name . ' (' . ucfirst($billingCycle) . ')',
+                'notes' => $isVerificationPayment
+                    ? "One-time verification fee for {$plan->name}"
+                    : (ucfirst($paymentType) . ' to ' . $plan->name . ' (' . ucfirst($billingCycle) . ')'),
             ]);
 
             return SubscriptionPayment::create([
@@ -1226,11 +1355,13 @@ class PaymentService
                 'currency' => 'INR',
                 'payment_method' => 'razorpay_' . $order['mode'],
                 'payment_type' => $paymentType,
+                'is_verification_fee' => $isVerificationPayment,
                 'status' => 'pending',
                 'meta' => [
                     'base_registration_price' => (float) $plan->base_registration_price,
                     'services_addon_price' => (float) $plan->services_addon_price,
                     'analytics_leads_addon_price' => (float) $plan->analytics_leads_addon_price,
+                    'verification_fee' => $isVerificationPayment ? $amount : 0.0,
                     'billing_cycle' => $billingCycle,
                 ],
             ]);

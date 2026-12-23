@@ -36,6 +36,9 @@ class AllModulesVerificationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // These tests cover the modules that are hidden at launch, so switch them on here.
+        config(["features.coupons" => true, "features.staff" => true, "features.leads" => true]);
         $this->seed(DatabaseSeeder::class);
 
         $this->admin = User::where('email', 'admin@turfsaas.test')->firstOrFail();
@@ -106,38 +109,8 @@ class AllModulesVerificationTest extends TestCase
         ])->assertRedirect(route('admin.users.show', $this->customer));
         $this->assertSame('Priya Mehta Edit', $this->customer->fresh()->name);
 
-        // Plan toggle & delete unused plan (cannot delete active plan)
-        $starter = Plan::where('slug', 'starter-base')->firstOrFail();
-        $this->patch(route('admin.plans.toggle', $starter))->assertRedirect();
-        $this->assertFalse($starter->fresh()->is_active);
-        $this->patch(route('admin.plans.toggle', $starter))->assertRedirect();
-
-        $unusedPlan = Plan::create([
-            'name' => 'Temp Plan',
-            'slug' => 'temp-plan',
-            'base_registration_price' => 200,
-            'services_addon_price' => 0,
-            'analytics_leads_addon_price' => 0,
-            'monthly_price' => 250,
-            'yearly_price' => 2500,
-            'trial_days' => 7,
-            'max_turfs' => 1,
-            'max_grounds' => 1,
-            'max_staff' => 1,
-            'max_services' => 1,
-            'is_active' => true,
-        ]);
-        $this->delete(route('admin.plans.destroy', $unusedPlan))->assertRedirect(route('admin.plans.index'));
-        $this->assertSoftDeleted('plans', ['id' => $unusedPlan->id]);
-
-        // Subscription filtering & cancel
-        $sub = Subscription::firstOrFail();
-        $this->get(route('admin.subscriptions.index', ['search' => 'GreenField', 'status' => 'active']))->assertOk();
-        $this->patch(route('admin.subscriptions.cancel', $sub))->assertRedirect();
-        $this->assertSame('cancelled', $sub->fresh()->status);
-
         // Transactions & Activity logs filtering
-        $this->get(route('admin.transactions.index', ['search' => 'INV-', 'status' => 'paid']))->assertOk();
+        $this->get(route('admin.transactions.index', ['search' => 'YT-', 'status' => 'paid']))->assertOk();
         $this->get(route('admin.activity-logs.index', ['search' => 'admin']))->assertOk();
 
         // Admin Turfs & Approvals workflow (approve pending Bopal turf, reject, toggle)
@@ -312,16 +285,6 @@ class AllModulesVerificationTest extends TestCase
         ])->assertRedirect(route('owner.services.index'));
         $this->delete(route('owner.services.destroy', $service))->assertRedirect(route('owner.services.index'));
 
-        // Form builder create & destroy
-        $this->post(route('owner.forms.store'), [
-            'turf_id' => $turf->id,
-            'name' => 'Quick Tournament Form',
-            'fields_json' => json_encode([['id' => 'f1', 'type' => 'text', 'label' => 'Captain Name', 'required' => true, 'options' => []]]),
-            'is_active' => '1',
-        ])->assertRedirect();
-        $createdForm = CustomForm::where('owner_id', $owner->id)->where('name', 'Quick Tournament Form')->firstOrFail();
-        $this->delete(route('owner.forms.destroy', $createdForm))->assertRedirect(route('owner.forms.index'));
-
         // Staff update, toggle & delete
         $this->post(route('owner.staff.store'), [
             'name' => 'Ajay Guard',
@@ -375,19 +338,15 @@ class AllModulesVerificationTest extends TestCase
         ])->assertRedirect();
         $this->delete(route('owner.leads.destroy', $lead))->assertRedirect();
 
-        // Communications index, template update & whatsapp config update
-        $this->get(route('owner.communications.index'))->assertOk();
-        $tpl = CommunicationTemplate::where('owner_id', $owner->id)->firstOrFail();
+        // Communications index & email template update (WhatsApp integration hidden)
+        $this->get(route('owner.communications.index'))
+            ->assertOk()
+            ->assertDontSee('WhatsApp Cloud API');
+        $tpl = CommunicationTemplate::where('owner_id', $owner->id)->where('channel', 'email')->firstOrFail();
         $this->put(route('owner.communications.templates.update', $tpl), [
             'subject' => 'Updated Subject',
             'body' => 'Updated message body for {{customer_name}}',
             'is_active' => '1',
-        ])->assertRedirect();
-        $this->put(route('owner.communications.whatsapp'), [
-            'whatsapp_phone_number_id' => '104928172635499',
-            'whatsapp_waba_id' => '229384756102999',
-            'whatsapp_verify_token' => 'verify_token_123',
-            'whatsapp_enabled' => '1',
         ])->assertRedirect();
     }
 

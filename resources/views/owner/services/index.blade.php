@@ -9,14 +9,12 @@
             <h1 class="h3 mb-0">
                 Turf Services
                 <span class="badge bg-success bg-opacity-10 text-success fs-6 ms-1">
-                    {{ $serviceCount }} / {{ $plan ? $plan->formatLimit($plan->max_services) : '0' }} Used
+                    {{ $serviceCount }} Services
                 </span>
             </h1>
         </div>
         @if ($turfs->isEmpty())
             <a href="{{ route('owner.turfs.wizard.create') }}" class="btn btn-warning btn-sm"><i class="bi bi-magic me-1"></i>Create a Turf First</a>
-        @elseif ($serviceQuotaReached)
-            <a href="{{ route('owner.subscription.index') }}" class="btn btn-warning btn-sm"><i class="bi bi-arrow-up-circle me-1"></i>Upgrade for More Services</a>
         @else
             <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addServiceModal">
                 <i class="bi bi-plus-circle me-1"></i>Add Service

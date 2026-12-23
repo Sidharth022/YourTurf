@@ -38,9 +38,16 @@
                                         <div class="form-check mb-0">
                                             <input class="form-check-input payment-option-radio" type="radio" name="payment_option" value="online_full" checked>
                                             <span class="form-check-label fw-semibold ms-1">Pay 100% Online Now</span>
-                                            <div class="small text-muted ms-1">Instant booking verification via Razorpay UPI, Card, or NetBanking.</div>
+                                            <div class="small text-muted ms-1">
+                                                Instant booking verification via Razorpay UPI, Card, or NetBanking
+                                                @if (($fullSplit['convenience_fee'] ?? 0) > 0)
+                                                    (incl. ₹{{ number_format((float) $fullSplit['convenience_fee'], 2) }} platform fee).
+                                                @else
+                                                    .
+                                                @endif
+                                            </div>
                                         </div>
-                                        <span class="fw-bold text-success">₹{{ number_format((float) $booking->total_amount, 0) }}</span>
+                                        <span class="fw-bold text-success">₹{{ number_format((float) ($fullSplit['total_gateway_charge'] ?? $booking->total_amount), 0) }}</span>
                                     </label>
 
                                     @if ($hasAdvanceOption)
@@ -48,9 +55,9 @@
                                             <div class="form-check mb-0">
                                                 <input class="form-check-input payment-option-radio" type="radio" name="payment_option" value="online_advance">
                                                 <span class="form-check-label fw-semibold ms-1">Pay {{ $advancePct }}% Online Advance</span>
-                                                <div class="small text-muted ms-1">Pay ₹{{ number_format($advanceAmount, 0) }} now and clear remaining ₹{{ number_format((float) $booking->total_amount - $advanceAmount, 0) }} at turf.</div>
+                                                <div class="small text-muted ms-1">Pay ₹{{ number_format($advanceAmount, 0) }} now{{ ($advanceSplit['convenience_fee'] ?? 0) > 0 ? ' (+₹' . number_format((float) $advanceSplit['convenience_fee'], 2) . ' fee)' : '' }} and clear remaining ₹{{ number_format((float) $booking->total_amount - $advanceAmount, 0) }} at turf.</div>
                                             </div>
-                                            <span class="fw-bold text-primary">₹{{ number_format($advanceAmount, 0) }}</span>
+                                            <span class="fw-bold text-primary">₹{{ number_format((float) ($advanceSplit['total_gateway_charge'] ?? $advanceAmount), 0) }}</span>
                                         </label>
                                     @endif
                                 @endif
@@ -62,7 +69,7 @@
                                             @if ($onArrivalMinPct > 0)
                                                 <span class="form-check-label fw-semibold ms-1">Pay on Arrival ({{ 100 - $onArrivalMinPct }}% at Turf + {{ $onArrivalMinPct }}% Deposit Online)</span>
                                                 <div class="small text-muted ms-1">
-                                                    Pay <strong>₹{{ number_format($onArrivalDepositAmount, 0) }}</strong> ({{ $onArrivalMinPct }}%) online now before creating your booking, and pay the remaining <strong>₹{{ number_format($onArrivalBalanceAmount, 0) }}</strong> at the turf.
+                                                    Pay <strong>₹{{ number_format($onArrivalDepositAmount, 0) }}</strong> ({{ $onArrivalMinPct }}%){{ ($arrivalSplit['convenience_fee'] ?? 0) > 0 ? ' + ₹' . number_format((float) $arrivalSplit['convenience_fee'], 2) . ' platform fee' : '' }} online now, and pay the remaining <strong>₹{{ number_format($onArrivalBalanceAmount, 0) }}</strong> at the turf.
                                                 </div>
                                             @else
                                                 <span class="form-check-label fw-semibold ms-1">Pay at Turf Reception (Offline)</span>
@@ -70,7 +77,7 @@
                                             @endif
                                         </div>
                                         @if ($onArrivalMinPct > 0)
-                                            <span class="fw-bold text-primary text-nowrap">₹{{ number_format($onArrivalDepositAmount, 0) }} due now</span>
+                                            <span class="fw-bold text-primary text-nowrap">₹{{ number_format((float) ($arrivalSplit['total_gateway_charge'] ?? $onArrivalDepositAmount), 0) }} due now</span>
                                         @else
                                             <span class="fw-bold text-nowrap">₹{{ number_format((float) $booking->total_amount, 0) }} due</span>
                                         @endif
@@ -111,16 +118,25 @@
                                 @if ((float) $booking->discount_amount > 0)
                                     <div class="d-flex justify-content-between text-success"><span>Coupon ({{ $booking->coupon_code }}):</span><strong>-₹{{ number_format((float) $booking->discount_amount, 0) }}</strong></div>
                                 @endif
+                                <div class="d-flex justify-content-between d-none" id="platformFeeRow">
+                                    <span class="text-muted">Platform &amp; Gateway Fee:</span>
+                                    <strong id="platformFeeValue">₹0.00</strong>
+                                </div>
                             </div>
 
-                            <div class="d-flex justify-content-between align-items-baseline mb-3">
-                                <span class="fw-bold">Grand Total</span>
+                            <div class="d-flex justify-content-between align-items-baseline mb-1">
+                                <span class="fw-bold">Turf Booking Total</span>
                                 <span class="h4 fw-bold text-success mb-0">₹{{ number_format((float) $booking->total_amount, 0) }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted mb-3" id="payableNowSummaryRow">
+                                <span>Payable Online Now:</span>
+                                <strong class="text-dark" id="payableNowValue">₹{{ number_format((float) ($fullSplit['total_gateway_charge'] ?? $booking->total_amount), 2) }}</strong>
                             </div>
 
                             <button type="submit" class="btn btn-primary w-100 py-2" id="bookingPaySubmitBtn">
                                 Complete &amp; Verify Booking <i class="bi bi-check2-circle ms-1"></i>
                             </button>
+                            @include('partials.booking-policy-consent', ['turf' => $turf, 'action' => 'paying'])
                             <a href="{{ route('customer.bookings.checkout.details', $booking) }}" class="btn btn-link btn-sm text-muted w-100 mt-2">
                                 &larr; Back to Add-ons &amp; Details
                             </a>
@@ -142,14 +158,36 @@
             const onArrivalMinPct = {{ (int) $onArrivalMinPct }};
             const onArrivalNotice = document.getElementById('onArrivalDepositNotice');
             const submitBtn = document.getElementById('bookingPaySubmitBtn');
+            const feeMap = {
+                online_full: {{ (float) ($fullSplit['convenience_fee'] ?? 0) }},
+                online_advance: {{ (float) ($advanceSplit['convenience_fee'] ?? 0) }},
+                offline_turf: {{ (float) ($arrivalSplit['convenience_fee'] ?? 0) }},
+            };
+            const payableMap = {
+                online_full: {{ (float) ($fullSplit['total_gateway_charge'] ?? $booking->total_amount) }},
+                online_advance: {{ (float) ($advanceSplit['total_gateway_charge'] ?? $advanceAmount) }},
+                offline_turf: {{ (int) $onArrivalMinPct > 0 ? (float) ($arrivalSplit['total_gateway_charge'] ?? $onArrivalDepositAmount) : 0 }},
+            };
+            const feeRow = document.getElementById('platformFeeRow');
+            const feeVal = document.getElementById('platformFeeValue');
+            const payableVal = document.getElementById('payableNowValue');
             const submitLabelMap = {
-                online_full: @json('Pay ₹' . number_format((float) $booking->total_amount, 0) . ' & Confirm Booking'),
-                online_advance: @json('Pay ₹' . number_format((float) $advanceAmount, 0) . ' Advance & Book'),
-                offline_turf: @json($onArrivalMinPct > 0 ? 'Pay ₹' . number_format((float) $onArrivalDepositAmount, 0) . ' (' . $onArrivalMinPct . '% Deposit) & Book' : 'Complete & Verify Booking'),
+                online_full: @json('Pay ₹' . number_format((float) ($fullSplit['total_gateway_charge'] ?? $booking->total_amount), 0) . ' & Confirm Booking'),
+                online_advance: @json('Pay ₹' . number_format((float) ($advanceSplit['total_gateway_charge'] ?? $advanceAmount), 0) . ' Advance & Book'),
+                offline_turf: @json($onArrivalMinPct > 0 ? 'Pay ₹' . number_format((float) ($arrivalSplit['total_gateway_charge'] ?? $onArrivalDepositAmount), 0) . ' (' . $onArrivalMinPct . '% Deposit) & Book' : 'Complete & Verify Booking'),
             };
 
             const syncPaymentSelectionUi = () => {
                 const checkedOpt = document.querySelector('input[name="payment_option"]:checked')?.value || 'online_full';
+                const currentFee = Number(feeMap[checkedOpt] || 0);
+                const currentPayable = Number(payableMap[checkedOpt] || 0);
+                if (feeRow && feeVal) {
+                    feeRow.classList.toggle('d-none', currentFee <= 0);
+                    feeVal.textContent = '₹' + currentFee.toFixed(2);
+                }
+                if (payableVal) {
+                    payableVal.textContent = currentPayable > 0 ? ('₹' + currentPayable.toFixed(2)) : '₹0.00 (Pay at Turf)';
+                }
                 if (checkedOpt === 'offline_turf' && onArrivalMinPct <= 0) {
                     const cashRadio = document.querySelector('input[name="payment_method"][value="offline_cash"]');
                     if (cashRadio) cashRadio.checked = true;

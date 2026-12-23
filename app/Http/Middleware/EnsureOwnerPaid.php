@@ -10,38 +10,40 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureOwnerPaid
 {
     /**
-     * Ensure Turf Owners have completed registration AND hold an active (non-expired) subscription plan.
+     * Ensure Turf Owners are not suspended and have completed one-time signup verification payment when enabled.
      */
     public function handle(Request $request, Closure $next): Response
     {
         $user = Auth::user();
 
         if ($user && $user->isOwner()) {
-            $owner = $user->owner;
-
-            if ($owner && $owner->status === 'pending') {
-                return redirect()->route('owner.registration.checkout')
-                    ->with('info', 'Please complete your Turf Owner registration payment (starts at ₹499/mo) to activate your portal.');
-            }
+            $owner = $user->owner()->first();
+            $user->setRelation('owner', $owner);
 
             if ($owner && $owner->status === 'suspended') {
                 abort(403, 'Your owner account is currently suspended. Please contact SaimanTech support.');
             }
 
-            if (
-                $owner
-                && ! $request->routeIs('owner.subscription.*', 'owner.registration.*')
-                && $owner->activeSubscription() === null
-            ) {
-                if ($request->expectsJson()) {
-                    return response()->json([
-                        'ok' => false,
-                        'message' => 'Your subscription plan has expired or is inactive. Please renew a plan first.',
-                    ], 402);
-                }
+            $signupFee = max(0.0, (float) setting('owner_signup_verification_fee', 49));
 
-                return redirect()->route('owner.subscription.index')
-                    ->with('error', 'Your subscription plan has expired or is inactive. Renew or choose a plan to restore portal and booking access.');
+            if ($owner && ! $request->routeIs('owner.registration.*')) {
+                if ($owner->status === 'pending' || ($signupFee > 0 && ! $owner->verification_fee_paid)) {
+                    if ($signupFee <= 0 && $user->email_verified_at !== null) {
+                        $owner->update([
+                            'status' => 'active',
+                            'verification_fee_paid' => true,
+                        ]);
+
+                        return $next($request);
+                    }
+
+                    if (! $request->isMethod('GET') || $request->expectsJson()) {
+                        abort(403, 'Please complete your one-time Owner verification payment first.');
+                    }
+
+                    return redirect()->route('owner.registration.checkout')
+                        ->with('info', 'Please complete your ₹' . number_format($signupFee, 0) . ' one-time Owner signup verification to activate your portal.');
+                }
             }
         }
 

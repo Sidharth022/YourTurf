@@ -797,3 +797,42 @@ body.turf-microsite {
         transition: none;
     }
 }
+
+/* ===================== AJAX enquiry form ===================== */
+.yt-hp-wrap { position: absolute !important; left: -10000px !important; width: 1px; height: 1px; overflow: hidden; }
+.yt-enquiry-form .invalid-feedback { font-size: 0.8125rem; }
+.yt-enquiry-form [data-form-status] { display: flex; align-items: flex-start; }
+.yt-enquiry-form [data-form-status].d-none { display: none !important; }
+.yt-swal-popup { font-family: inherit; border-radius: 14px; }
+.yt-swal-popup .swal2-title { font-size: 1.35rem; }
+.yt-swal-popup .swal2-html-container { font-size: 0.95rem; color: #4B5563; }
+.yt-enquiry-form .invalid-feedback.yt-field-error,
+.yt-enquiry-form .invalid-feedback.yt-server {
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: #B42318;
+}
+.yt-enquiry-form .is-invalid ~ .invalid-feedback.yt-field-error[style*="block"],
+.yt-enquiry-form .is-invalid ~ .invalid-feedback.yt-field-error:not([style*="none"]) { display: flex !important; }
+.yt-enquiry-form .invalid-feedback.yt-field-error::before,
+.yt-enquiry-form .invalid-feedback.yt-server::before {
+  font-family: 'bootstrap-icons';
+  content: "\f332";
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  flex: 0 0 auto;
+}
+.yt-enquiry-form .form-control.is-invalid,
+.yt-enquiry-form .form-select.is-invalid { border-color: #F04438; }
+.yt-enquiry-form .form-control.is-invalid:focus,
+.yt-enquiry-form .form-select.is-invalid:focus { box-shadow: 0 0 0 3px rgba(240, 68, 56, 0.15); }
+
+/* Owner policy links in the venue footer */
+.microsite-footer .yt-policy-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; }
+.microsite-footer .yt-policy-links a { color: inherit; opacity: 0.85; text-decoration: none; }
+.microsite-footer .yt-policy-links a:hover,
+.microsite-footer .yt-policy-links a:focus-visible { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
+.yt-booking-consent { font-size: 0.78rem; line-height: 1.55; color: #64786C; margin-top: 0.75rem; }

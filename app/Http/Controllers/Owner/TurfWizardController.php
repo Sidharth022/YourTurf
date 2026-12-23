@@ -7,6 +7,7 @@ use App\Http\Requests\Owner\SaveTurfWizardRequest;
 use App\Models\Ground;
 use App\Models\Turf;
 use App\Models\TurfCategory;
+use App\Services\OwnerVerificationService;
 use App\Traits\HandlesOwnerContext;
 use App\Traits\HandlesTurfCustomization;
 use Illuminate\Http\RedirectResponse;
@@ -20,11 +21,6 @@ class TurfWizardController extends Controller
     public function create(): View|RedirectResponse
     {
         $owner = $this->owner();
-
-        if (plan_limit_reached('turfs', $owner->turfs()->count(), $owner)) {
-            return redirect()->route('owner.subscription.index')
-                ->with('warning', 'You have reached the Turf quota for your current plan. Upgrade to add another venue.');
-        }
 
         $turf = new Turf([
             'ground_type' => 'Artificial Grass',
@@ -72,15 +68,16 @@ class TurfWizardController extends Controller
         return view('owner.turfs.wizard', compact('owner', 'turf', 'categories'));
     }
 
-    public function save(SaveTurfWizardRequest $request, ?Turf $turf = null): RedirectResponse
+    public function save(
+        SaveTurfWizardRequest $request,
+        OwnerVerificationService $verificationService,
+        ?Turf $turf = null
+    ): RedirectResponse
     {
-        $owner = $this->owner();
+        $owner = $this->owner()->load('user');
 
         if ($turf) {
             $this->authorizeOwnerRecord($turf);
-        } elseif (plan_limit_reached('turfs', $owner->turfs()->count(), $owner)) {
-            return redirect()->route('owner.subscription.index')
-                ->with('warning', 'Turf limit reached on your current plan. Please upgrade first.');
         }
 
         $validated = $request->validated();
@@ -95,8 +92,32 @@ class TurfWizardController extends Controller
         }
 
         $weeklyHours = $this->normalizeWeeklyHours($validated['weekly_hours'] ?? [], $request->boolean('open_247'));
+        $planFloorOnArrival = max(0, min(100, (int) setting('min_on_arrival_percent', 0)));
 
-        $turf = DB::transaction(function () use ($owner, $turf, $validated, $request, $isDraft, $closedDates, $weeklyHours): Turf {
+        $publishDecision = $isDraft
+            ? ['status' => 'draft', 'auto_approved' => false, 'reason' => null]
+            : $verificationService->evaluateTurfSubmission(
+                $owner,
+                $turf,
+                $validated['city'] ?? null,
+                $validated['address'] ?? null,
+                $validated['map_link'] ?? null
+            );
+
+        $locationFingerprint = Turf::makeLocationFingerprint($validated['city'] ?? null, $validated['address'] ?? null);
+
+        $turf = DB::transaction(function () use (
+            $owner,
+            $turf,
+            $validated,
+            $request,
+            $isDraft,
+            $closedDates,
+            $weeklyHours,
+            $planFloorOnArrival,
+            $publishDecision,
+            $locationFingerprint
+        ): Turf {
             if (! empty($validated['business_name'])) {
                 $owner->update([
                     'business_name' => $validated['business_name'],
@@ -108,9 +129,12 @@ class TurfWizardController extends Controller
                 ]);
             }
 
-            $status = $isDraft
-                ? 'draft'
-                : ($turf && $turf->status === 'approved' ? 'approved' : 'pending');
+            $status = $publishDecision['status'];
+            $autoApproved = $publishDecision['auto_approved'];
+            $minArrivalPct = max(
+                $planFloorOnArrival,
+                (int) ($validated['on_arrival_min_percent'] ?? ($turf?->on_arrival_min_percent ?? 10))
+            );
 
             $slotInterval = (int) ($validated['slot_interval_minutes'] ?? ($turf?->slot_interval_minutes ?: 30));
             $minSlots = max(1, (int) ($validated['min_slots'] ?? (isset($validated['min_booking_minutes']) ? max(1, (int) ceil($validated['min_booking_minutes'] / $slotInterval)) : 1)));
@@ -155,6 +179,7 @@ class TurfWizardController extends Controller
                 'state' => $validated['state'] ?? null,
                 'pincode' => $validated['pincode'] ?? null,
                 'map_link' => $validated['map_link'] ?? null,
+                'location_fingerprint' => $locationFingerprint,
                 'ground_type' => $validated['ground_type'],
                 'capacity' => $validated['capacity'],
                 'sports' => $sportsList,
@@ -171,7 +196,7 @@ class TurfWizardController extends Controller
                 'special_discount_percent' => $validated['special_discount_percent'] ?? 0,
                 'special_offer_rule' => $validated['special_offer_rule'] ?? null,
                 'advance_percent' => $validated['advance_percent'] ?? 50,
-                'on_arrival_min_percent' => (int) ($validated['on_arrival_min_percent'] ?? ($turf?->on_arrival_min_percent ?? 10)),
+                'on_arrival_min_percent' => $minArrivalPct,
                 'cancellation_hours' => $validated['cancellation_hours'] ?? 4,
                 'max_advance_days' => $validated['max_advance_days'] ?? 30,
                 'min_slots' => $minSlots,
@@ -186,26 +211,26 @@ class TurfWizardController extends Controller
                 'wizard_step' => (int) ($validated['wizard_step'] ?? ($isDraft ? 1 : 6)),
                 'is_draft' => $isDraft,
                 'status' => $status,
+                'auto_approved' => $autoApproved,
+                'rejection_reason' => $publishDecision['reason'] ?: null,
             ], $customizationAttributes);
 
             if (! $turf) {
                 $attributes['slug'] = $this->generateUniqueSlug(Turf::class, $validated['name'], null, null, true);
                 $turf = Turf::create($attributes);
 
-                // Create default primary Ground automatically if within ground quota.
-                if (! plan_limit_reached('grounds', $owner->grounds()->count(), $owner)) {
-                    Ground::create([
-                        'owner_id' => $owner->id,
-                        'turf_id' => $turf->id,
-                        'name' => $turf->name . ' — Main Court',
-                        'slug' => $this->generateUniqueSlug(Ground::class, 'main-court', $owner->id, null, true),
-                        'sport_type' => $attributes['sports'][0] ?? 'Box Cricket',
-                        'surface_type' => $turf->ground_type,
-                        'capacity' => $turf->capacity,
-                        'slot_rate_30min' => $turf->base_rate_30min,
-                        'is_active' => true,
-                    ]);
-                }
+                // Create default primary Ground automatically.
+                Ground::create([
+                    'owner_id' => $owner->id,
+                    'turf_id' => $turf->id,
+                    'name' => $turf->name . ' — Main Court',
+                    'slug' => $this->generateUniqueSlug(Ground::class, 'main-court', $owner->id, null, true),
+                    'sport_type' => $attributes['sports'][0] ?? 'Box Cricket',
+                    'surface_type' => $turf->ground_type,
+                    'capacity' => $turf->capacity,
+                    'slot_rate_30min' => $turf->base_rate_30min,
+                    'is_active' => true,
+                ]);
             } else {
                 $turf->update($attributes);
             }
@@ -227,7 +252,11 @@ class TurfWizardController extends Controller
 
         $message = $isDraft
             ? "Turf draft '{$turf->name}' saved! You can resume setup anytime."
-            : "Turf '{$turf->name}' submitted! Current status: " . ucfirst($turf->status) . '.';
+            : ($turf->status === 'approved'
+                ? "Turf '{$turf->name}' verified and auto-published live!"
+                : ($publishDecision['reason']
+                    ? "Turf '{$turf->name}' submitted for Admin review: {$publishDecision['reason']}"
+                    : "Turf '{$turf->name}' submitted! Verify your mobile OTP in Business Profile to unlock instant auto-publish."));
 
         activity_log($isDraft ? 'turf.draft_saved' : 'turf.submitted', $message, $turf);
 

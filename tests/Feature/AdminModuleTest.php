@@ -2,12 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\Owner;
 use App\Models\PaymentGatewaySetting;
 use App\Models\Permission;
-use App\Models\Plan;
-use App\Models\Subscription;
-use App\Models\SubscriptionPayment;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,7 +22,7 @@ class AdminModuleTest extends TestCase
         $this->admin = User::where('role', 'admin')->firstOrFail();
     }
 
-    public function test_split_screen_login_and_register_pages_render_with_seeded_plans(): void
+    public function test_split_screen_login_and_register_pages_render_for_free_single_commission_signup(): void
     {
         $this->get(route('login'))
             ->assertStatus(200)
@@ -36,41 +32,18 @@ class AdminModuleTest extends TestCase
         $this->get(route('register'))
             ->assertStatus(200)
             ->assertSee('FREE ₹0')
-            ->assertSee('Starter Base')
-            ->assertSee('Growth Services')
-            ->assertSee('Pro Scale')
-            ->assertSee('₹499')
-            ->assertSee('₹999')
-            ->assertSee('₹1,999');
-    }
-
-    public function test_seeded_plans_match_saimantech_modular_pricing(): void
-    {
-        $starter = Plan::where('slug', 'starter-base')->firstOrFail();
-        $growth = Plan::where('slug', 'growth-services')->firstOrFail();
-        $pro = Plan::where('slug', 'pro-scale')->firstOrFail();
-
-        $this->assertSame(499.0, (float) $starter->monthly_price);
-        $this->assertSame(4990.0, (float) $starter->yearly_price);
-        $this->assertFalse($starter->services_enabled);
-        $this->assertFalse($starter->analytics_enabled);
-
-        $this->assertSame(999.0, (float) $growth->monthly_price);
-        $this->assertSame(500.0, (float) $growth->services_addon_price);
-        $this->assertTrue($growth->services_enabled);
-        $this->assertFalse($growth->analytics_enabled);
-
-        $this->assertSame(1999.0, (float) $pro->monthly_price);
-        $this->assertSame(1000.0, (float) $pro->analytics_leads_addon_price);
-        $this->assertTrue($pro->services_enabled);
-        $this->assertTrue($pro->analytics_enabled);
-        $this->assertTrue($pro->leads_enabled);
+            ->assertSee('₹49 Verify')
+            ->assertSee('Turf Owner')
+            ->assertDontSee('Free Starter')
+            ->assertDontSee('Starter Base')
+            ->assertDontSee('Growth Services')
+            ->assertDontSee('Pro Scale')
+            ->assertDontSee('₹999')
+            ->assertDontSee('₹2,499');
     }
 
     public function test_admin_can_view_all_admin_pages(): void
     {
-        $payment = SubscriptionPayment::firstOrFail();
-        $plan = Plan::firstOrFail();
         $targetUser = User::where('role', 'customer')->firstOrFail();
 
         $this->actingAs($this->admin)->get(route('admin.dashboard'))->assertStatus(200);
@@ -78,15 +51,17 @@ class AdminModuleTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.users.show', $targetUser))->assertStatus(200);
         $this->actingAs($this->admin)->get(route('admin.users.edit', $targetUser))->assertStatus(200);
         $this->actingAs($this->admin)->get(route('admin.roles.index'))->assertStatus(200);
-        $this->actingAs($this->admin)->get(route('admin.plans.index'))->assertStatus(200);
-        $this->actingAs($this->admin)->get(route('admin.plans.create'))->assertStatus(200);
-        $this->actingAs($this->admin)->get(route('admin.plans.edit', $plan))->assertStatus(200);
-        $this->actingAs($this->admin)->get(route('admin.subscriptions.index'))->assertStatus(200);
+        $this->actingAs($this->admin)->get(route('admin.turfs.index'))->assertStatus(200);
         $this->actingAs($this->admin)->get(route('admin.payment-gateway.edit'))->assertStatus(200);
         $this->actingAs($this->admin)->get(route('admin.transactions.index'))->assertStatus(200);
-        $this->actingAs($this->admin)->get(route('admin.transactions.receipt', $payment))->assertStatus(200);
+        $this->actingAs($this->admin)->get(route('admin.payouts.index'))->assertStatus(200);
         $this->actingAs($this->admin)->get(route('admin.settings.index'))->assertStatus(200);
         $this->actingAs($this->admin)->get(route('admin.activity-logs.index'))->assertStatus(200);
+        $this->actingAs($this->admin)->get(route('admin.contact-messages.index'))->assertStatus(200);
+
+        // Subscription & Plan SaaS billing routes removed in commission-only mode
+        $this->actingAs($this->admin)->get('/admin/plans')->assertStatus(404);
+        $this->actingAs($this->admin)->get('/admin/subscriptions')->assertStatus(404);
     }
 
     public function test_admin_can_create_edit_toggle_and_soft_delete_users(): void
@@ -113,77 +88,6 @@ class AdminModuleTest extends TestCase
 
         $this->actingAs($this->admin)->delete(route('admin.users.destroy', $created))->assertRedirect(route('admin.users.index'));
         $this->assertSoftDeleted('users', ['id' => $created->id]);
-    }
-
-    public function test_admin_can_create_and_update_saas_plans(): void
-    {
-        $res = $this->actingAs($this->admin)->post(route('admin.plans.store'), [
-            'name' => 'Enterprise Multi-City',
-            'tagline' => 'All Modules + Custom Franchise Limits',
-            'base_registration_price' => 200,
-            'services_addon_price' => 100,
-            'analytics_leads_addon_price' => 300,
-            'monthly_price' => 999,
-            'yearly_price' => 9999,
-            'trial_days' => 14,
-            'max_turfs' => 10,
-            'max_grounds' => 20,
-            'max_staff' => 50,
-            'max_services' => 100,
-            'services_enabled' => '1',
-            'analytics_enabled' => '1',
-            'leads_enabled' => '1',
-            'is_active' => '1',
-            'highlights_text' => "10 Turfs Included\nAnalytics & Leads CRM",
-        ]);
-
-        $res->assertRedirect(route('admin.plans.index'));
-        $plan = Plan::where('slug', 'enterprise-multi-city')->firstOrFail();
-        $this->assertSame(999.0, (float) $plan->monthly_price);
-        $this->assertTrue($plan->services_enabled);
-        $this->assertTrue($plan->leads_enabled);
-
-        $this->actingAs($this->admin)->put(route('admin.plans.update', $plan), [
-            'name' => 'Enterprise Franchise',
-            'slug' => 'enterprise-multi-city',
-            'base_registration_price' => 200,
-            'services_addon_price' => 100,
-            'analytics_leads_addon_price' => 300,
-            'monthly_price' => 1200,
-            'yearly_price' => 12000,
-            'trial_days' => 14,
-            'max_turfs' => -1,
-            'max_grounds' => -1,
-            'max_staff' => -1,
-            'max_services' => -1,
-            'is_active' => '1',
-        ])->assertRedirect(route('admin.plans.index'));
-
-        $this->assertSame(1200.0, (float) $plan->fresh()->monthly_price);
-    }
-
-    public function test_admin_can_assign_subscription_and_record_manual_invoice(): void
-    {
-        $owner = Owner::firstOrFail();
-        $proPlan = Plan::where('slug', 'pro-scale')->firstOrFail();
-
-        $res = $this->actingAs($this->admin)->post(route('admin.subscriptions.store'), [
-            'owner_id' => $owner->id,
-            'plan_id' => $proPlan->id,
-            'billing_cycle' => 'monthly',
-            'status' => 'active',
-            'starts_at' => now()->toDateString(),
-            'record_payment' => '1',
-            'notes' => 'Upgraded by admin to Pro Scale ₹1,999',
-        ]);
-
-        $res->assertRedirect(route('admin.subscriptions.index'));
-        $this->assertDatabaseHas('subscriptions', ['owner_id' => $owner->id, 'plan_id' => $proPlan->id, 'status' => 'active']);
-        $this->assertDatabaseHas('subscription_payments', ['owner_id' => $owner->id, 'plan_id' => $proPlan->id, 'total_amount' => 1999.00, 'payment_type' => 'manual']);
-
-        // Verify plan helper reflects upgraded Pro Scale plan
-        $this->assertTrue(plan_allows('analytics_enabled', $owner->fresh()));
-        $this->assertTrue(plan_allows('leads_enabled', $owner->fresh()));
     }
 
     public function test_admin_can_update_gateway_settings_settings_and_role_permissions(): void
@@ -215,13 +119,17 @@ class AdminModuleTest extends TestCase
             'timezone' => 'Asia/Kolkata',
             'gst_number' => '24AABCS1234F1Z5',
             'gst_percentage' => 18,
-            'customer_registration_fee' => 0,
-            'owner_registration_fee' => 200,
-            'services_module_price' => 100,
-            'analytics_leads_module_price' => 300,
+            'owner_signup_verification_fee' => 49,
+            'platform_commission_percent' => 5,
+            'convenience_fee_percent' => 2,
+            'min_convenience_fee' => 20,
+            'min_on_arrival_percent' => 10,
         ])->assertSessionHas('success');
 
-        $this->assertSame('200', (string) setting('owner_registration_fee'));
+        $this->assertSame('49', (string) setting('owner_signup_verification_fee'));
+        $this->assertSame('5', (string) setting('platform_commission_percent'));
+        $this->assertSame('20', (string) setting('min_convenience_fee'));
+        $this->assertSame('10', (string) setting('min_on_arrival_percent'));
 
         $perm = Permission::where('slug', 'turfs.view')->firstOrFail();
         $this->actingAs($this->admin)->put(route('admin.roles.update'), [
@@ -241,7 +149,7 @@ class AdminModuleTest extends TestCase
         $ownerUser = User::where('role', 'owner')->firstOrFail();
         $customer = User::where('role', 'customer')->firstOrFail();
 
-        $this->actingAs($ownerUser)->get(route('admin.plans.index'))->assertStatus(403);
+        $this->actingAs($ownerUser)->get(route('admin.payouts.index'))->assertStatus(403);
         $this->actingAs($customer)->get(route('admin.settings.index'))->assertStatus(403);
     }
 }

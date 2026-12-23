@@ -76,6 +76,7 @@ class UserController extends Controller
                     'city' => $validated['city'] ?? null,
                     'state' => $validated['state'] ?? null,
                     'status' => $user->is_active ? 'active' : 'suspended',
+                    'verification_fee_paid' => true,
                 ]);
             }
 
@@ -90,7 +91,7 @@ class UserController extends Controller
 
     public function show(User $user): View
     {
-        $user->load(['owner.subscriptions.plan', 'owner.subscriptionPayments']);
+        $user->load('owner');
         $logs = ActivityLog::where('user_id', $user->id)->latest('id')->limit(15)->get();
 
         return view('admin.users.show', compact('user', 'logs'));
@@ -140,6 +141,7 @@ class UserController extends Controller
                         'city' => $validated['city'] ?? null,
                         'state' => $validated['state'] ?? null,
                         'status' => 'active',
+                        'verification_fee_paid' => true,
                     ]);
                 }
             }

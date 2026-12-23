@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BookingPayment;
 use App\Models\BookingRefund;
-use App\Models\Plan;
+use App\Models\OwnerWalletTransaction;
 use App\Models\SubscriptionPayment;
 use App\Services\Booking\BookingService;
 use Illuminate\Http\RedirectResponse;
@@ -15,15 +16,15 @@ class TransactionController extends Controller
 {
     public function index(Request $request): View
     {
-        $query = SubscriptionPayment::with(['owner', 'plan'])->latest('id');
+        $query = BookingPayment::with(['booking.turf', 'booking.owner'])->latest('id');
 
         if ($request->filled('search')) {
             $search = $request->string('search')->toString();
             $query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', "%{$search}%")
-                    ->orWhere('transaction_id', 'like', "%{$search}%")
-                    ->orWhere('razorpay_payment_id', 'like', "%{$search}%")
-                    ->orWhereHas('owner', fn ($oq) => $oq->where('business_name', 'like', "%{$search}%"));
+                $q->where('reference', 'like', "%{$search}%")
+                    ->orWhere('gateway_payment_id', 'like', "%{$search}%")
+                    ->orWhereHas('booking', fn ($bq) => $bq->where('booking_reference', 'like', "%{$search}%"))
+                    ->orWhereHas('booking.owner', fn ($oq) => $oq->where('business_name', 'like', "%{$search}%"));
             });
         }
 
@@ -31,18 +32,12 @@ class TransactionController extends Controller
             $query->where('status', $request->status);
         }
 
-        if ($request->filled('plan_id') && $request->plan_id !== 'all') {
-            $query->where('plan_id', $request->plan_id);
-        }
-
-        $payments = $query->paginate(15)->withQueryString();
-        $plans = Plan::orderBy('sort_order')->get();
+        $bookingPayments = $query->paginate(15)->withQueryString();
 
         $summary = [
-            'total_paid' => (float) SubscriptionPayment::where('status', 'paid')->sum('total_amount'),
-            'pending_amount' => (float) SubscriptionPayment::where('status', 'pending')->sum('total_amount'),
-            'paid_count' => SubscriptionPayment::where('status', 'paid')->count(),
-            'failed_count' => SubscriptionPayment::where('status', 'failed')->count(),
+            'booking_paid_total' => (float) BookingPayment::where('status', 'paid')->sum('amount'),
+            'commission_earned' => (float) OwnerWalletTransaction::where('type', 'credit_booking')->sum('commission_amount'),
+            'refunds_processed_total' => (float) BookingRefund::where('status', 'processed')->sum('amount'),
             'failed_refunds_count' => BookingRefund::whereIn('status', ['failed', 'pending'])->count(),
         ];
 
@@ -52,7 +47,7 @@ class TransactionController extends Controller
             ->take(25)
             ->get();
 
-        return view('admin.transactions.index', compact('payments', 'plans', 'summary', 'refunds'));
+        return view('admin.transactions.index', compact('bookingPayments', 'summary', 'refunds'));
     }
 
     public function show(SubscriptionPayment $payment): View

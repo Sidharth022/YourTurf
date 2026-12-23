@@ -2,22 +2,16 @@
 
 namespace Database\Seeders;
 
-use App\Http\Controllers\Owner\FormBuilderController;
 use App\Models\CommunicationLog;
 use App\Models\Coupon;
-use App\Models\CustomForm;
-use App\Models\FormSubmission;
 use App\Models\Ground;
 use App\Models\Lead;
 use App\Models\LeadNote;
 use App\Models\Owner;
 use App\Models\OwnerCommunicationSetting;
-use App\Models\Plan;
 use App\Models\Service;
 use App\Models\StaffAttendance;
 use App\Models\StaffMember;
-use App\Models\Subscription;
-use App\Models\SubscriptionPayment;
 use App\Models\Turf;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -32,7 +26,7 @@ class OwnerDemoSeeder extends Seeder
             $this->seedGreenfieldWorkspace($owner);
         }
 
-        // Seed a second Owner account on Pro Scale (₹600) so Leads CRM, Analytics, and WhatsApp are immediately testable.
+        // Seed a second Owner account so Leads CRM, Analytics, and SMTP alerts are immediately testable.
         $proUser = User::firstOrCreate(
             ['email' => 'pro@turfsaas.test'],
             [
@@ -57,42 +51,9 @@ class OwnerDemoSeeder extends Seeder
                 'address' => 'Plot 18, Andheri West, Mumbai 400053',
                 'gst_number' => '27AABCA9876M1Z2',
                 'status' => 'active',
+                'verification_fee_paid' => true,
             ]
         );
-
-        $proPlan = Plan::where('slug', 'pro-scale')->first();
-        if ($proPlan && ! $proOwner->subscriptions()->exists()) {
-            $sub = Subscription::create([
-                'owner_id' => $proOwner->id,
-                'plan_id' => $proPlan->id,
-                'billing_cycle' => 'monthly',
-                'status' => 'active',
-                'amount_paid' => $proPlan->monthly_price,
-                'starts_at' => now()->subDays(3),
-                'ends_at' => now()->addDays(27),
-                'notes' => 'Seeded Pro Scale ₹1,999 subscription',
-            ]);
-
-            SubscriptionPayment::firstOrCreate(
-                ['invoice_number' => 'INV-2026-1002'],
-                [
-                    'owner_id' => $proOwner->id,
-                    'subscription_id' => $sub->id,
-                    'plan_id' => $proPlan->id,
-                    'transaction_id' => 'TXN-SEED-1002',
-                    'razorpay_order_id' => 'order_seed_1002',
-                    'razorpay_payment_id' => 'pay_seed_1002',
-                    'amount' => $proPlan->monthly_price,
-                    'gst_amount' => 0,
-                    'total_amount' => $proPlan->monthly_price,
-                    'currency' => 'INR',
-                    'payment_method' => 'razorpay_upi',
-                    'payment_type' => 'registration',
-                    'status' => 'paid',
-                    'paid_at' => now()->subDays(3),
-                ]
-            );
-        }
 
         $this->seedProWorkspace($proOwner, $proUser);
     }
@@ -226,40 +187,6 @@ class OwnerDemoSeeder extends Seeder
             ['owner_id' => $owner->id, 'slug' => 'morning-coaching-drill'],
             ['turf_id' => $turf2->id, 'title' => 'Morning Coaching Session', 'duration_minutes' => 60, 'price' => 900, 'status' => 'draft', 'is_featured' => false]
         );
-
-        $form = CustomForm::firstOrCreate(
-            ['owner_id' => $owner->id, 'slug' => 'greenfield-booking-form'],
-            [
-                'turf_id' => $turf1->id,
-                'name' => 'GreenField Checkout Form',
-                'fields' => FormBuilderController::defaultFields(),
-                'is_active' => true,
-            ]
-        );
-
-        if (! $owner->formSubmissions()->exists()) {
-            FormSubmission::create([
-                'owner_id' => $owner->id,
-                'custom_form_id' => $form->id,
-                'turf_id' => $turf1->id,
-                'submitter_name' => 'Priya Mehta',
-                'submitter_email' => 'priya.mehta@example.com',
-                'submitter_phone' => '9825011223',
-                'payload' => ['Number of Players' => 10, 'Team Name' => 'Thunder Hawks', 'Equipment / Format' => 'Tennis Ball Kit'],
-                'status' => 'new',
-            ]);
-            FormSubmission::create([
-                'owner_id' => $owner->id,
-                'custom_form_id' => $form->id,
-                'turf_id' => $turf1->id,
-                'submitter_name' => 'Arjun Desai',
-                'submitter_email' => 'arjun@example.com',
-                'submitter_phone' => '9879044556',
-                'payload' => ['Number of Players' => 14, 'Team Name' => 'Bodakdev XI', 'Equipment / Format' => 'Football + Bibs'],
-                'status' => 'reviewed',
-                'notes' => 'Assigned 4 spare footballs.',
-            ]);
-        }
 
         if (! $owner->staffMembers()->exists()) {
             $ramesh = StaffMember::create([
@@ -441,21 +368,17 @@ class OwnerDemoSeeder extends Seeder
                 'from_name' => $proOwner->business_name,
                 'from_email' => $proOwner->email,
                 'email_enabled' => true,
-                'whatsapp_phone_number_id' => '104928172635490',
-                'whatsapp_waba_id' => '229384756102938',
-                'whatsapp_verify_token' => 'turfsaas_wa_verify_2026',
-                'whatsapp_enabled' => true,
             ]
         );
 
         if (! $proOwner->communicationLogs()->exists()) {
             CommunicationLog::create([
                 'owner_id' => $proOwner->id,
-                'channel' => 'whatsapp',
-                'recipient' => '9820011223',
-                'template_name' => 'booking_confirmed_v2',
-                'subject' => 'WhatsApp Corporate Quote Follow-up',
-                'status' => 'delivered',
+                'channel' => 'email',
+                'recipient' => 'sports@tcsmumbai.test',
+                'template_name' => 'Booking Confirmation',
+                'subject' => 'Corporate Turf Booking Confirmation',
+                'status' => 'sent',
                 'sent_at' => now()->subHours(2),
             ]);
         }

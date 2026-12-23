@@ -28,7 +28,7 @@
 
             <div class="border border-success rounded-3 p-3 bg-light d-flex justify-content-between align-items-center gap-2">
                 <div>
-                    <div class="fw-semibold small text-dark">Pay on Arrival + Mandatory Deposit (e.g. 10%)</div>
+                    <div class="fw-semibold small text-dark">Pay on Arrival + Configurable Online Deposit (e.g. 10%–20%)</div>
                     <div class="text-muted" style="font-size: 0.78rem;">Collect online token first to lock slots; settle balance via Cash or QR at reception</div>
                 </div>
                 <span class="badge bg-success text-white">Anti-Hoarding</span>
@@ -36,8 +36,8 @@
         </div>
 
         <div class="border-top pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
-            <span><i class="bi bi-arrow-repeat text-success me-1"></i>Automatic backup verification with Razorpay</span>
-            <span class="fw-semibold text-dark">Protected online checkout</span>
+            <span><i class="bi bi-wallet2 text-success me-1"></i>Owner share credited to your wallet automatically</span>
+            <span class="fw-semibold text-dark">No gateway account needed</span>
         </div>
     </div>
 </div>

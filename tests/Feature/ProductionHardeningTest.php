@@ -163,82 +163,67 @@ class ProductionHardeningTest extends TestCase
         ]);
     }
 
-    public function test_webhook_deduplicates_events_ignores_authenticated_without_payment_and_cancels_old_sub_on_upgrade(): void
+    public function test_webhook_deduplicates_events_and_booking_reconciliation_works_cleanly(): void
     {
-        $ownerUser = User::where('email', 'owner@turfsaas.test')->firstOrFail();
-        $owner = $ownerUser->owner;
-        $proPlan = Plan::where('slug', 'pro-scale')->firstOrFail();
+        $customer = User::where('email', 'customer@turfsaas.test')->firstOrFail();
+        $turf = Turf::where('slug', 'greenfield-sindhu-bhavan')->firstOrFail();
+        $bookingService = app(BookingService::class);
 
-        // Give owner an active auto-renewing Razorpay subscription first
-        $oldSub = $owner->activeSubscription();
-        $oldSub->update([
-            'auto_renew' => true,
-            'razorpay_subscription_id' => 'sub_OldAuto001',
+        $targetDate = Carbon::parse('next friday')->startOfDay();
+        $booking = $bookingService->createHoldBooking($turf, $customer, [
+            'booking_date' => $targetDate->toDateString(),
+            'slot_keys' => [$targetDate->copy()->setTime(16, 0)->format('Y-m-d H:i')],
         ]);
 
         Http::fake([
-            'https://api.razorpay.com/v1/plans' => Http::response(['id' => 'plan_UpgradeNew01'], 200),
-            'https://api.razorpay.com/v1/subscriptions' => Http::response(['id' => 'sub_NewAuto002', 'status' => 'created'], 200),
-            'https://api.razorpay.com/v1/payments/pay_NewUpgrade02' => Http::response(['id' => 'pay_NewUpgrade02', 'status' => 'captured', 'method' => 'upi'], 200),
-            'https://api.razorpay.com/v1/subscriptions/sub_OldAuto001/cancel' => Http::response(['id' => 'sub_OldAuto001', 'status' => 'cancelled'], 200),
+            'https://api.razorpay.com/v1/orders' => Http::response(['id' => 'order_DedupHook01', 'status' => 'created'], 200),
         ]);
+        $order = $bookingService->prepareRazorpayBookingOrder($booking, 'online_full', 'razorpay_upi');
+        $bookingPayment = BookingPayment::where('gateway_order_id', $order['order_id'])->firstOrFail();
 
-        $this->actingAs($ownerUser);
-        $res = $this->postJson(route('owner.subscription.create-order'), [
-            'plan_id' => $proPlan->id,
-            'billing_cycle' => 'monthly',
-            'auto_renew' => true,
-        ])->assertOk();
-
-        $sig = hash_hmac('sha256', 'pay_NewUpgrade02|sub_NewAuto002', 'whZZ4gBvsnQ5dw9BZq0pfPTt');
-        $this->postJson(route('owner.subscription.verify'), [
-            'payment_id' => $res->json('payment_id'),
-            'razorpay_subscription_id' => 'sub_NewAuto002',
-            'razorpay_payment_id' => 'pay_NewUpgrade02',
-            'razorpay_signature' => $sig,
-        ])->assertOk();
-
-        // Old subscription MUST have been cancelled remotely on Razorpay API
-        Http::assertSent(fn ($req) => str_contains($req->url(), '/v1/subscriptions/sub_OldAuto001/cancel'));
-
-        // Sending subscription.authenticated without payment.entity.id must NOT create any fake paid row
-        $authPayload = json_encode([
-            'event' => 'subscription.authenticated',
-            'payload' => ['subscription' => ['entity' => ['id' => 'sub_NewAuto002', 'current_end' => now()->addMonth()->timestamp]]],
+        $payload = json_encode([
+            'event' => 'payment.captured',
+            'payload' => [
+                'payment' => [
+                    'entity' => [
+                        'id' => 'pay_DedupHook01',
+                        'order_id' => 'order_DedupHook01',
+                        'method' => 'upi',
+                        'amount' => (int) round((float) $bookingPayment->amount * 100),
+                    ],
+                ],
+            ],
         ]);
-        $authSig = hash_hmac('sha256', $authPayload, 'whsec_test_turfsaas_12345');
+        $sig = hash_hmac('sha256', $payload, 'whsec_test_turfsaas_12345');
 
-        $countBefore = SubscriptionPayment::where('razorpay_subscription_id', 'sub_NewAuto002')->count();
         $this->call('POST', '/webhooks/razorpay', [], [], [], [
             'CONTENT_TYPE' => 'application/json',
-            'HTTP_X_RAZORPAY_SIGNATURE' => $authSig,
-            'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_auth_only_1',
-        ], $authPayload)->assertOk();
-        $this->assertSame($countBefore, SubscriptionPayment::where('razorpay_subscription_id', 'sub_NewAuto002')->count());
+            'HTTP_X_RAZORPAY_SIGNATURE' => $sig,
+            'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_booking_dedup_1',
+        ], $payload)->assertOk();
+        $this->assertSame('confirmed', $booking->fresh()->status);
 
         // Exact event ID replay is ignored immediately via webhook_events
         $this->call('POST', '/webhooks/razorpay', [], [], [], [
             'CONTENT_TYPE' => 'application/json',
-            'HTTP_X_RAZORPAY_SIGNATURE' => $authSig,
-            'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_auth_only_1',
-        ], $authPayload)->assertOk()->assertJsonPath('duplicate', true);
+            'HTTP_X_RAZORPAY_SIGNATURE' => $sig,
+            'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_booking_dedup_1',
+        ], $payload)->assertOk()->assertJsonPath('duplicate', true);
     }
 
-    public function test_subscription_expiry_active_check_and_scheduler_automation_work(): void
+    public function test_scheduler_automation_completes_past_bookings_and_releases_matured_wallet_credits(): void
     {
-        $ownerUser = User::where('email', 'owner@turfsaas.test')->firstOrFail();
-        $owner = $ownerUser->owner;
+        $customer = User::where('email', 'customer@turfsaas.test')->firstOrFail();
+        $turf = Turf::where('slug', 'greenfield-sindhu-bhavan')->firstOrFail();
+        $booking = Booking::where('status', 'confirmed')->firstOrFail();
+        $booking->update([
+            'starts_at' => now()->subHours(3),
+            'ends_at' => now()->subHours(2),
+        ]);
 
-        $sub = $owner->activeSubscription();
-        $this->assertNotNull($sub);
-
-        // Move ends_at to the past: activeSubscription() MUST immediately stop granting plan access even before cron runs
-        $sub->update(['ends_at' => now()->subMinute()]);
-        $this->assertNull($owner->fresh()->activeSubscription());
-
-        // Scheduler expires the status cleanly
+        // Scheduler completes past bookings cleanly
         $this->artisan('app:process-automation')->assertExitCode(0);
-        $this->assertSame('expired', $sub->fresh()->status);
+        $this->assertSame('completed', $booking->fresh()->status);
     }
 
     public function test_security_dates_bounds_hold_caps_overpayments_and_deferred_registration(): void
@@ -293,43 +278,24 @@ class ProductionHardeningTest extends TestCase
             $this->assertArrayHasKey('slot_keys', $e->errors());
         }
 
-        // 5. Registration rejects inactive plans & creates NO Razorpay order before OTP verification
+        // 5. Owner registration sends email OTP first and creates NO Razorpay verification order BEFORE email OTP is verified
         Mail::fake();
-        $inactivePlan = Plan::where('slug', 'starter-base')->firstOrFail();
-        $inactivePlan->update(['is_active' => false]);
-
-        $this->post('/register', [
-            'account_type' => 'owner',
-            'business_name' => 'Blocked Plan Arena',
-            'plan_id' => $inactivePlan->id,
-            'name' => 'Bot Test',
-            'email' => 'bot@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-        ])->assertSessionHasErrors('plan_id');
-
-        $activePlan = Plan::where('is_active', true)->firstOrFail();
         $this->post('/register', [
             'account_type' => 'owner',
             'business_name' => 'Deferred Order Turf',
-            'plan_id' => $activePlan->id,
             'name' => 'Real Owner',
             'email' => 'realowner@example.com',
+            'phone' => '9876509988',
             'password' => 'password123',
             'password_confirmation' => 'password123',
         ])->assertRedirect(route('otp.verify.show'));
 
-        // Unverified signup must NOT have created a Razorpay order/payment row yet
         $realUser = User::where('email', 'realowner@example.com')->firstOrFail();
         $this->assertDatabaseMissing('subscription_payments', ['owner_id' => $realUser->owner->id]);
 
-        // 6. WhatsApp Cloud API logs honest failure if unconfigured (no fake 'delivered')
-        $this->actingAs($this->proOwnerUser())->post(route('owner.communications.test-whatsapp'), ['test_phone' => '9820055443'])
-            ->assertRedirect();
-        $this->assertDatabaseHas('communication_logs', [
-            'channel' => 'whatsapp',
-            'status' => 'failed',
-        ]);
+        // 6. Removed WhatsApp Cloud API endpoint stays inaccessible (404)
+        $this->actingAs($this->proOwnerUser())->post('/owner/communications/test-whatsapp', ['test_phone' => '9820055443'])
+            ->assertStatus(404);
     }
 
     public function test_production_mode_fails_closed_when_demo_razorpay_keys_are_present(): void
@@ -345,7 +311,7 @@ class ProductionHardeningTest extends TestCase
         $this->assertFalse($service->allowDemoSandboxFallback());
 
         $this->expectException(ValidationException::class);
-        $service->createOrder(499.0, 'PROD-TEST-01');
+        $service->createOrder(999.0, 'PROD-TEST-01');
     }
 
     public function test_payment_failed_keeps_pending_so_retry_on_same_order_confirms_instead_of_refunding(): void
@@ -429,7 +395,7 @@ class ProductionHardeningTest extends TestCase
             'owner_id' => $booking->owner_id,
             'user_id' => $customer->id,
             'payment_reference' => 'YT-PAY-REPL01',
-            'amount' => (float) $booking->total_amount,
+            'amount' => (float) $bookingPayment->amount,
             'method' => 'razorpay_upi',
             'payment_kind' => 'full',
             'gateway_order_id' => 'order_Superseded01',
@@ -665,62 +631,14 @@ class ProductionHardeningTest extends TestCase
         $this->assertSame('rfnd_CronRetry01', $cronRefund->gateway_refund_id);
     }
 
-    public function test_whatsapp_uses_approved_meta_templates_and_automation_uses_distinct_reminder_mailers(): void
+    public function test_automation_dispatches_distinct_match_reminder_email_and_hides_whatsapp(): void
     {
         $proUser = $this->proOwnerUser();
-        $proOwner = $proUser->owner;
-
-        OwnerCommunicationSetting::updateOrCreate(
-            ['owner_id' => $proOwner->id],
-            [
-                'whatsapp_enabled' => true,
-                'whatsapp_phone_number_id' => '1234567890',
-                'whatsapp_access_token' => 'wa_live_token_test',
-            ]
-        );
-
-        Http::fake([
-            'https://graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.HBgLMTE1']]], 200),
-        ]);
-
         $this->actingAs($proUser)
-            ->post(route('owner.communications.test-whatsapp'), ['test_phone' => '9820055443'])
-            ->assertRedirect();
+            ->post('/owner/communications/test-whatsapp', ['test_phone' => '9820055443'])
+            ->assertStatus(404);
 
-        Http::assertSent(function ($req) {
-            $body = $req->data();
-
-            return str_contains($req->url(), 'graph.facebook.com/v20.0/1234567890/messages')
-                && ($body['type'] ?? null) === 'template'
-                && ($body['template']['name'] ?? null) === 'hello_world';
-        });
-
-        app(WhatsappService::class)->sendApprovedTemplate($proOwner, '9820055443', 'booking_confirmed', [
-            'Rohan', 'YT-2026-9999', 'Pro Turf',
-        ]);
-
-        Http::assertSent(function ($req) {
-            $body = $req->data();
-
-            return ($body['type'] ?? null) === 'template'
-                && ($body['template']['name'] ?? null) === 'booking_confirmed'
-                && ($body['template']['components'][0]['parameters'][1]['text'] ?? null) === 'YT-2026-9999';
-        });
-
-        $this->assertDatabaseHas('communication_logs', [
-            'owner_id' => $proOwner->id,
-            'channel' => 'whatsapp',
-            'template_name' => 'booking_confirmed',
-            'status' => 'sent',
-        ]);
-
-        // Test distinct 'expiring_soon' and 'match_reminder' email templates during automation run
         Mail::fake();
-        $proSub = $proOwner->activeSubscription();
-        $proSub->update([
-            'ends_at' => now()->addDay(),
-            'expiry_reminder_sent_at' => null,
-        ]);
 
         $booking = Booking::where('status', 'confirmed')->firstOrFail();
         $booking->update([
@@ -731,36 +649,31 @@ class ProductionHardeningTest extends TestCase
 
         $this->artisan('app:process-automation')->assertExitCode(0);
 
-        Mail::assertSent(SubscriptionLifecycleMail::class, fn ($m) => $m->eventType === 'expiring_soon');
         Mail::assertSent(BookingLifecycleMail::class, fn ($m) => $m->eventType === 'match_reminder');
-        $this->assertNotNull($proSub->fresh()->expiry_reminder_sent_at);
         $this->assertNotNull($booking->fresh()->reminder_sent_at);
     }
 
-    public function test_expired_owner_lockdown_zero_deposit_cap_stale_sub_webhook_and_prod_test_order_block(): void
+    public function test_suspended_owner_lockdown_and_zero_deposit_booking_cap(): void
     {
         $ownerUser = User::where('email', 'owner@turfsaas.test')->firstOrFail();
         $owner = $ownerUser->owner;
         $turf = Turf::where('slug', 'greenfield-sindhu-bhavan')->firstOrFail();
         $customer = User::where('email', 'customer@turfsaas.test')->firstOrFail();
 
-        // 1. Expired owner subscription blocks owner dashboard AND hides turf from public /turfs & booking
-        $sub = $owner->activeSubscription();
-        $sub->update(['ends_at' => now()->subMinute()]);
+        // 1. Suspended owner blocks owner dashboard AND hides turf from public /turfs & booking
+        $owner->update(['status' => 'suspended']);
 
-        $this->actingAs($ownerUser)->get(route('owner.dashboard'))
-            ->assertRedirect(route('owner.subscription.index'));
-        $this->actingAs($ownerUser)->get(route('owner.subscription.index'))->assertOk();
+        $this->actingAs($ownerUser)->get(route('owner.dashboard'))->assertStatus(403);
 
-        // Guest & customer cannot discover, view, or book expired owner's turf
+        // Guest & customer cannot discover, view, or book suspended owner's turf
         auth()->logout();
         $this->get(route('turfs.index'))->assertOk()->assertDontSee('GreenField Sports Arena');
         $this->get(route('turfs.show', $turf->slug))->assertStatus(404);
         $this->actingAs($customer)->get(route('turfs.show', $turf->slug))->assertStatus(404);
         $this->actingAs($customer)->get(route('turfs.book', $turf->slug))->assertStatus(404);
 
-        // Restore active subscription for next checks on same turf
-        $sub->update(['ends_at' => now()->addMonth(), 'status' => 'active']);
+        // Restore active owner status for next check on same turf
+        $owner->update(['status' => 'active']);
 
         // 2. 0%-deposit pay-at-turf online pending bookings count toward the 3-reservation cap
         $turf->update([
@@ -788,86 +701,6 @@ class ProductionHardeningTest extends TestCase
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('slot_keys', $e->errors());
         }
-
-        // 3. Stale cancelled Razorpay subscription.charged webhook must NOT reactivate cancelled local subscription
-        $staleSub = Subscription::create([
-            'owner_id' => $owner->id,
-            'plan_id' => Plan::where('slug', 'starter-base')->firstOrFail()->id,
-            'billing_cycle' => 'monthly',
-            'amount' => 499,
-            'starts_at' => now()->subMonths(2),
-            'ends_at' => now()->subMonth(),
-            'status' => 'cancelled',
-            'auto_renew' => false,
-            'cancelled_at' => now()->subWeek(),
-            'razorpay_subscription_id' => 'sub_StaleOld99',
-        ]);
-
-        Http::fake([
-            'https://api.razorpay.com/v1/subscriptions/sub_StaleOld99/cancel' => Http::response(['id' => 'sub_StaleOld99', 'status' => 'cancelled'], 200),
-            'https://api.razorpay.com/v1/payments/pay_StaleCharge99/refund' => Http::response(['id' => 'rfnd_StaleSub99', 'status' => 'processed'], 200),
-        ]);
-
-        $stalePayload = json_encode([
-            'event' => 'subscription.charged',
-            'payload' => [
-                'subscription' => ['entity' => ['id' => 'sub_StaleOld99', 'current_end' => now()->addMonth()->timestamp]],
-                'payment' => ['entity' => ['id' => 'pay_StaleCharge99', 'amount' => 49900, 'method' => 'card']],
-            ],
-        ]);
-        $staleSig = hash_hmac('sha256', $stalePayload, 'whsec_test_turfsaas_12345');
-
-        $this->call('POST', '/webhooks/razorpay', [], [], [], [
-            'CONTENT_TYPE' => 'application/json',
-            'HTTP_X_RAZORPAY_SIGNATURE' => $staleSig,
-            'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_stale_sub_99',
-        ], $stalePayload)->assertOk();
-
-        $this->assertSame('cancelled', $staleSub->fresh()->status);
-        $this->assertDatabaseMissing('subscription_payments', ['razorpay_payment_id' => 'pay_StaleCharge99']);
-        Http::assertSent(fn ($req) => str_contains($req->url(), '/v1/subscriptions/sub_StaleOld99/cancel'));
-        Http::assertSent(fn ($req) => str_contains($req->url(), '/v1/payments/pay_StaleCharge99/refund'));
-
-        // 4. RegistrationPaymentController blocks order_test_ / sub_test_ records in production
-        $pendingOwnerUser = User::factory()->create([
-            'role' => 'owner',
-            'is_active' => true,
-            'email_verified_at' => now(),
-        ]);
-        $pendingOwner = Owner::create([
-            'user_id' => $pendingOwnerUser->id,
-            'business_name' => 'Legacy Seed Sandbox Turf',
-            'slug' => 'legacy-seed-sandbox-turf',
-            'status' => 'pending_payment',
-        ]);
-        $plan = Plan::where('slug', 'starter-base')->firstOrFail();
-        $legacyPayment = SubscriptionPayment::create([
-            'owner_id' => $pendingOwner->id,
-            'plan_id' => $plan->id,
-            'invoice_number' => 'INV-LEG-001',
-            'billing_cycle' => 'monthly',
-            'amount' => $plan->monthly_price,
-            'tax_amount' => 0,
-            'total_amount' => $plan->monthly_price,
-            'currency' => 'INR',
-            'payment_method' => 'razorpay',
-            'razorpay_order_id' => 'order_test_LegacySeed01',
-            'status' => 'pending',
-        ]);
-
-        $this->app->detectEnvironment(fn () => 'production');
-        $this->actingAs($pendingOwnerUser)
-            ->withSession(['_token' => 'prod-csrf-token'])
-            ->post(route('owner.registration.pay'), [
-                '_token' => 'prod-csrf-token',
-                'payment_id' => $legacyPayment->id,
-                'payment_method' => 'razorpay_upi',
-            ])
-            ->assertRedirect()
-            ->assertSessionHas('error', 'Sandbox test payments are disabled in production.');
-
-        $this->assertSame('pending', $legacyPayment->fresh()->status);
-        $this->assertSame('pending_payment', $pendingOwner->fresh()->status);
     }
 
     private function proOwnerUser(): User

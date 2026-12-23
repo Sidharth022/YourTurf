@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
-use App\Models\FormSubmission;
 use App\Models\Lead;
+use App\Models\TurfInquiry;
 use App\Traits\HandlesOwnerContext;
 use Illuminate\View\View;
 
@@ -15,8 +15,7 @@ class DashboardController extends Controller
     public function index(): View
     {
         $owner = $this->owner()->load('user');
-        $subscription = $owner->activeSubscription();
-        $plan = $subscription?->plan;
+        $commissionRate = (float) setting('platform_commission_percent', 4);
 
         $usage = [
             'turfs' => $owner->turfs()->count(),
@@ -25,24 +24,11 @@ class DashboardController extends Controller
             'staff' => $owner->staffMembers()->count(),
         ];
 
-        $quotas = [];
-        foreach (['turfs' => 'Turfs Registered', 'grounds' => 'Grounds / Courts', 'services' => 'Active Services', 'staff' => 'Staff Accounts'] as $key => $label) {
-            $limit = $plan ? (int) $plan->{'max_' . $key} : 0;
-            $used = $usage[$key];
-            $isUnlimited = $limit < 0;
-            $pct = $isUnlimited ? min(100, $used * 10) : ($limit > 0 ? (int) min(100, round(($used / $limit) * 100)) : 0);
-
-            $quotas[$key] = [
-                'label' => $label,
-                'used' => $used,
-                'limit' => $limit,
-                'limit_label' => $isUnlimited ? 'Unlimited' : (string) $limit,
-                'percent' => $pct,
-                'unlimited' => $isUnlimited,
-            ];
-        }
-
         $stats = [
+            'turfs_count' => $usage['turfs'],
+            'grounds_count' => $usage['grounds'],
+            'services_count' => $usage['services'],
+            'staff_count' => $usage['staff'],
             'approved_turfs' => $owner->turfs()->where('status', 'approved')->count(),
             'pending_turfs' => $owner->turfs()->where('status', 'pending')->count(),
             'draft_turfs' => $owner->turfs()->where('status', 'draft')->count(),
@@ -52,9 +38,11 @@ class DashboardController extends Controller
             'open_leads' => $owner->leads()->whereIn('stage', ['new', 'contacted', 'interested'])->count(),
             'pipeline_value' => (float) $owner->leads()->whereIn('stage', ['new', 'contacted', 'interested'])->sum('estimated_value'),
             'active_coupons' => $owner->coupons()->where('is_active', true)->count(),
-            'new_submissions' => $owner->formSubmissions()->where('status', 'new')->count(),
+            'new_enquiries' => $owner->inquiries()->where('status', 'new')->count(),
             'today_bookings' => $owner->bookings()->whereDate('booking_date', today())->whereIn('status', ['pending', 'confirmed', 'completed'])->count(),
             'booking_revenue' => (float) $owner->bookings()->whereNotIn('status', ['cancelled', 'expired', 'held'])->sum('paid_amount'),
+            'wallet_available' => $owner->availableBalance(),
+            'wallet_pending' => $owner->pendingBalance(),
         ];
 
         $recentTurfs = $owner->turfs()->withCount(['grounds', 'services'])->latest('id')->take(5)->get();
@@ -64,8 +52,8 @@ class DashboardController extends Controller
             ->latest('starts_at')
             ->take(5)
             ->get();
-        $recentSubmissions = FormSubmission::where('owner_id', $owner->id)
-            ->with(['customForm', 'turf'])
+        $recentInquiries = TurfInquiry::where('owner_id', $owner->id)
+            ->with('turf:id,name')
             ->latest('id')
             ->take(5)
             ->get();
@@ -77,13 +65,11 @@ class DashboardController extends Controller
 
         return view('owner.dashboard', compact(
             'owner',
-            'subscription',
-            'plan',
-            'quotas',
+            'commissionRate',
             'stats',
             'recentTurfs',
             'recentBookings',
-            'recentSubmissions',
+            'recentInquiries',
             'recentLeads'
         ));
     }

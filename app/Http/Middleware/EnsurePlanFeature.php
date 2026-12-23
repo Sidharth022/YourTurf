@@ -17,15 +17,14 @@ class EnsurePlanFeature
         $user = Auth::user();
         $owner = $user?->isOwner() ? $user->owner : null;
 
+        if (in_array($feature, ['whatsapp_enabled', 'custom_forms_enabled'], true)) {
+            abort(404);
+        }
+
         if (! $owner || ! plan_allows($feature, $owner)) {
             $label = str_replace(['_', '-'], ' ', $moduleName);
 
-            if ($request->isMethod('GET') && ! $request->expectsJson()) {
-                return redirect()->route('owner.subscription.index')
-                    ->with('warning', "Upgrade required: your active plan does not include {$label}.");
-            }
-
-            abort(403, "Upgrade required: your active plan does not include {$label}.");
+            abort(403, "Access restricted: {$label} is not available for your account.");
         }
 
         return $next($request);

@@ -23,7 +23,9 @@
                 @endif
                 <h5 class="mb-1">{{ $owner->business_name }}</h5>
                 <p class="small text-muted mb-2"><code>{{ $owner->slug }}</code></p>
-                <span class="badge bg-success align-self-center mb-3">{{ $plan?->name ?? 'Owner Account' }}</span>
+                <span class="badge bg-success align-self-center mb-3">
+                    Free Owner Account &bull; {{ rtrim(rtrim(number_format((float) setting('platform_commission_percent', 4), 2), '0'), '.') }}% Commission
+                </span>
                 <ul class="list-unstyled text-start small border-top pt-3 mb-0 d-grid gap-2">
                     <li class="d-flex justify-content-between"><span class="text-muted">Owner Name:</span><strong>{{ $owner->user?->name }}</strong></li>
                     <li class="d-flex justify-content-between"><span class="text-muted">Business Email:</span><strong>{{ $owner->email }}</strong></li>
@@ -94,6 +96,45 @@
                         </button>
                     </div>
                 </form>
+            </div>
+
+            <!-- Mobile OTP Verification (Unlocks Auto-Publish & Protects Free Accounts) -->
+            <div class="card p-4 mt-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-0"><i class="bi bi-phone-vibrate text-success me-2"></i>Mobile Verification (Auto-Publish Gate)</h5>
+                        <p class="small text-muted mb-0">Verify your business mobile number once to unlock instant auto-publish on new turfs.</p>
+                    </div>
+                    @if ($owner->phone_verified_at)
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                            <i class="bi bi-patch-check-fill me-1"></i>Verified ({{ $owner->phone_verified_at->format('d M Y') }})
+                        </span>
+                    @else
+                        <span class="badge bg-warning text-dark">Unverified</span>
+                    @endif
+                </div>
+                <div class="row g-3 small align-items-end">
+                    <div class="col-md-6">
+                        <form method="POST" action="{{ route('owner.profile.phone-otp.send') }}">
+                            @csrf
+                            <label class="form-label fw-semibold">Mobile Number</label>
+                            <div class="input-group">
+                                <input type="text" name="phone" class="form-control" value="{{ old('phone', $owner->phone) }}" placeholder="10-digit mobile" required>
+                                <button type="submit" class="btn btn-outline-primary">Send OTP</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="col-md-6">
+                        <form method="POST" action="{{ route('owner.profile.phone-otp.verify') }}">
+                            @csrf
+                            <label class="form-label fw-semibold">Enter 6-Digit Mobile OTP</label>
+                            <div class="input-group">
+                                <input type="text" name="otp" class="form-control" maxlength="6" placeholder="123456" required>
+                                <button type="submit" class="btn btn-success">Verify Mobile</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

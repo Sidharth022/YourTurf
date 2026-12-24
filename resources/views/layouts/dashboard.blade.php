@@ -137,6 +137,7 @@
     <!-- Main Workspace -->
     <main class="ts-main">
         @include('partials.alerts')
+        @include('partials.owner-completion-strip')
         @yield('content')
     </main>
 

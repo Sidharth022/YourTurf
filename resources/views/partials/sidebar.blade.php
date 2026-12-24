@@ -71,6 +71,18 @@
             </span>
             <a href="{{ route('owner.wallet.index') }}">Wallet</a>
         </div>
+        @php $completion = $owner ? app(\App\Services\OwnerProfileCompletionService::class)->for($owner) : null; @endphp
+        @if ($completion && ! $completion['complete'])
+            <a href="{{ route('owner.dashboard') }}#profile-completion" class="yt-completion-mini" data-profile-completion="{{ $completion['percent'] }}">
+                <span class="d-flex justify-content-between align-items-center">
+                    <span>Profile <strong>{{ $completion['percent'] }}%</strong> complete</span>
+                    <span class="yt-completion-mini__left">{{ $completion['total_count'] - $completion['done_count'] }} left</span>
+                </span>
+                <span class="yt-completion-bar" role="progressbar" aria-label="Profile completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $completion['percent'] }}"><span style="width: {{ $completion['percent'] }}%"></span></span>
+            </a>
+        @elseif ($completion)
+            <div class="yt-completion-mini yt-completion-mini--done"><i class="bi bi-patch-check-fill me-1"></i>Profile 100% complete</div>
+        @endif
     </div>
 
     <div class="sidebar-header">Overview</div>

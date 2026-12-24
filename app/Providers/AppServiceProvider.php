@@ -16,7 +16,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // One instance per request, so the sidebar and the dashboard share the same completion result.
+        $this->app->scoped(\App\Services\OwnerProfileCompletionService::class);
     }
 
     /**

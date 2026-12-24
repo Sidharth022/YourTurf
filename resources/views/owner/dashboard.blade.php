@@ -25,15 +25,58 @@
         </div>
     </div>
 
-    @if (! $owner->phone_verified_at)
-        <div class="alert alert-light border border-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 small">
-            <div>
-                <i class="bi bi-shield-exclamation text-warning me-2"></i>
-                <strong>Verify your mobile number</strong> to unlock instant Auto-Publish when submitting new turfs without waiting for Admin approval.
+    @php $completion = app(\App\Services\OwnerProfileCompletionService::class)->for($owner); @endphp
+    @unless ($completion['complete'])
+        <section id="profile-completion" class="card yt-completion-card mb-4" aria-labelledby="profileCompletionTitle">
+            <div class="card-body p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+                    <div>
+                        <h2 id="profileCompletionTitle" class="h5 mb-1">Complete your profile</h2>
+                        <p class="text-muted small mb-0">
+                            Your profile is <strong class="text-dark">{{ $completion['percent'] }}% complete</strong>
+                            &bull; {{ $completion['done_count'] }} of {{ $completion['total_count'] }} steps done.
+                            A complete profile gets more bookings and faster payouts.
+                        </p>
+                    </div>
+                    @if ($completion['next'])
+                        <a href="{{ $completion['next']['url'] }}" class="btn btn-primary btn-sm">
+                            Next: {{ $completion['next']['label'] }} <i class="bi bi-arrow-right ms-1"></i>
+                        </a>
+                    @endif
+                </div>
+
+                <div class="yt-completion-bar yt-completion-bar--lg mb-4" role="progressbar" aria-label="Profile completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $completion['percent'] }}">
+                    <span style="width: {{ $completion['percent'] }}%"></span>
+                </div>
+
+                <ol class="yt-completion-steps">
+                    @foreach ($completion['steps'] as $step)
+                        <li class="yt-completion-step {{ $step['done'] ? 'is-done' : '' }}">
+                            <span class="yt-completion-step__icon" aria-hidden="true">
+                                <i class="bi {{ $step['done'] ? 'bi-check-lg' : 'bi-circle' }}"></i>
+                            </span>
+                            <span class="yt-completion-step__body">
+                                <span class="yt-completion-step__label">
+                                    {{ $step['label'] }}
+                                    <span class="visually-hidden">— {{ $step['done'] ? 'done' : 'not done yet' }}</span>
+                                </span>
+                                @unless ($step['done'])
+                                    <span class="yt-completion-step__hint">{{ $step['hint'] }}</span>
+                                @endunless
+                            </span>
+                            <span class="yt-completion-step__meta">
+                                @if ($step['done'])
+                                    <span class="yt-completion-step__weight">+{{ $step['weight'] }}%</span>
+                                @else
+                                    <a href="{{ $step['url'] }}" class="btn btn-outline-success btn-sm">{{ $step['action'] }}</a>
+                                @endif
+                            </span>
+                        </li>
+                    @endforeach
+                </ol>
             </div>
-            <a href="{{ route('owner.profile.edit') }}" class="btn btn-sm btn-outline-dark">Verify Mobile OTP &rarr;</a>
-        </div>
-    @endif
+        </section>
+    @endunless
 
     <!-- KPI Cards -->
     <div class="row g-3 mb-4">

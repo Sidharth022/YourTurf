@@ -1506,3 +1506,60 @@ body.yt-app .yt-policy-tabs .nav-link.active { color: var(--app-accent); border-
 .yt-policy-card .ql-editor.ql-blank::before { color: #9CA3AF; font-style: normal; left: 1.25rem; right: 1.25rem; }
 .yt-policy-card .ql-container.ql-snow:focus-within { border-color: var(--app-accent-border, #BFE0D1); box-shadow: 0 0 0 3px rgba(15, 123, 86, 0.12); }
 .yt-policy-card .ql-snow .ql-tooltip { z-index: 5; border-radius: 8px; box-shadow: 0 8px 24px -12px rgba(17, 24, 39, 0.25); }
+
+/* ============================================================
+   Owner profile completion (sidebar meter, mobile strip, dashboard checklist)
+   ============================================================ */
+body.yt-app .yt-completion-bar {
+  display: block; height: 6px; border-radius: 999px; background: #E3EAE5; overflow: hidden;
+}
+body.yt-app .yt-completion-bar > span {
+  display: block; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, #0F7B56, #17A673);
+  transition: width .4s ease;
+}
+body.yt-app .yt-completion-bar--lg { height: 10px; }
+
+body.yt-app .ts-tenant-card a.yt-completion-mini,
+body.yt-app .yt-completion-mini {
+  display: grid; gap: 6px; margin-top: 0.625rem; padding-top: 0.625rem;
+  border-top: 1px dashed var(--app-border);
+  font-size: 0.75rem; font-weight: 500; color: var(--app-text); text-decoration: none;
+}
+body.yt-app .yt-completion-mini strong { color: #0F7B56; }
+body.yt-app .yt-completion-mini__left { color: #B54708; font-weight: 600; }
+body.yt-app .ts-tenant-card a.yt-completion-mini:hover .yt-completion-bar > span { filter: brightness(1.08); }
+body.yt-app .yt-completion-mini--done { color: #0F7B56; font-weight: 600; }
+
+body.yt-app .yt-completion-strip {
+  display: grid; gap: 6px; margin-bottom: 1rem; padding: 0.75rem 0.875rem;
+  border: 1px solid #FEDF89; border-radius: 10px; background: #FFFAEB;
+  font-size: 0.8125rem; color: #7A2E0E; text-decoration: none;
+}
+
+body.yt-app .yt-completion-card { border-color: #CDE7D8; background: linear-gradient(180deg, #F4FBF7 0%, #FFFFFF 140px); }
+body.yt-app .yt-completion-steps {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 0.625rem 1rem;
+}
+body.yt-app .yt-completion-step {
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.75rem 0.875rem; border: 1px solid var(--app-border); border-radius: 10px; background: #FFFFFF;
+}
+body.yt-app .yt-completion-step__icon {
+  flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--app-border-strong); color: transparent; font-size: 0.875rem;
+}
+body.yt-app .yt-completion-step.is-done .yt-completion-step__icon { background: #0F7B56; border-color: #0F7B56; color: #FFFFFF; }
+body.yt-app .yt-completion-step__body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+body.yt-app .yt-completion-step__label { font-size: 0.875rem; font-weight: 600; color: var(--app-text); }
+body.yt-app .yt-completion-step.is-done .yt-completion-step__label { color: var(--app-muted); font-weight: 500; }
+body.yt-app .yt-completion-step__hint { font-size: 0.78rem; color: var(--app-muted); line-height: 1.35; }
+body.yt-app .yt-completion-step__meta { flex: 0 0 auto; }
+body.yt-app .yt-completion-step__weight { font-size: 0.75rem; font-weight: 600; color: #0F7B56; }
+@media (max-width: 575.98px) {
+  body.yt-app .yt-completion-steps { grid-template-columns: 1fr; }
+  body.yt-app .yt-completion-step { flex-wrap: wrap; }
+  body.yt-app .yt-completion-step__meta { width: 100%; padding-left: 40px; }
+}
